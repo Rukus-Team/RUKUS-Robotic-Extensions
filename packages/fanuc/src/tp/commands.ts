@@ -19,6 +19,7 @@ import { config, spanToRange } from '@core/util';
 import { showCallGraph } from './callGraph';
 import { planCommentSyncMany, describeSyncPlan } from '@fanuc/tools/commentSync';
 import { showProgramFlow } from './flowView';
+import { tpMenuPlace, tpCommandsHere } from './menuContext';
 import { comparePositions } from '@fanuc/tools/positionDiffCommand';
 import { callSitesOf } from './providers';
 import { commandRegistrar } from '@core/commandBoundary';
@@ -28,6 +29,37 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
   ctx.subscriptions.push(auto);
 
   const reg = commandRegistrar(ctx, s.output);
+
+  // "For This Line..." (top of RUKUS > FANUC TP): a list with what fits the place the cursor is on first, then
+  // every other TP command. Worked out when it is chosen, after a right-click has moved the cursor (menuContext.ts).
+  reg('robotCode.tp.here', async () => {
+    const ed = tpEditor(); if (!ed) return;
+    const doc = ed.document, at = ed.selection.active;
+    const place = tpMenuPlace(s.tp.get(doc), doc.lineAt(at.line).text, at.line, at.character);
+    const manifest = ctx.extension.packageJSON as { contributes: { commands: Array<{ command: string; title: string }>; menus: Record<string, Array<{ command?: string; when?: string }>> } };
+    const titles = new Map(manifest.contributes.commands.map(c => [c.command, c.title]));
+    // the menu's own conditions that can be read here: a setting that must be on, lines that must be picked
+    const offered = (when: string | undefined) => (when ?? '').split(' && ').every(term =>
+      term.startsWith('config.') ? !!vscode.workspace.getConfiguration().get(term.slice('config.'.length))
+        : term === 'editorHasSelection' ? !ed.selection.isEmpty : true);
+    const menu = manifest.contributes.menus['robotCode.tp.submenu']
+      .filter(m => m.command && m.command !== 'robotCode.tp.here' && offered(m.when)).map(m => m.command!);
+    const first = tpCommandsHere(place, !ed.selection.isEmpty).map(c => `robotCode.tp.${c}`).filter(c => menu.includes(c));
+    type Item = vscode.QuickPickItem & { command?: string };
+    const item = (command: string): Item => ({ label: titles.get(command) ?? command, command });
+    const where: Record<typeof place, string> = {
+      motion: 'a motion line', pos: 'the positions', data: 'a register or signal', call: 'a program call',
+      label: 'a label or jump', line: 'this line', header: 'the top of the program',
+    };
+    const items: Item[] = [
+      { label: `For ${where[place]}`, kind: vscode.QuickPickItemKind.Separator },
+      ...first.map(item),
+      { label: 'Everything else', kind: vscode.QuickPickItemKind.Separator },
+      ...menu.filter(c => !first.includes(c)).map(item),
+    ];
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: `FANUC TP: line ${at.line + 1}, ${where[place]}` });
+    if (picked?.command) await vscode.commands.executeCommand(picked.command);
+  });
 
   reg('robotCode.tp.renumber', async () => {
     const ed = tpEditor(); if (!ed) return;

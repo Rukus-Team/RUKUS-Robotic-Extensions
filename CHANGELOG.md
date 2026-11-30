@@ -1,5 +1,21 @@
 # Changelog
 
+## 26.119.13 - 2026-11-30 - TP right-click: For This Line...
+
+### TP right-click menu: "For This Line..."
+- **RUKUS > FANUC TP** in a TP program's right-click shows the same thirty commands wherever the cursor is. Its new
+  first entry, **For This Line...**, opens a list that starts with what fits the line you clicked, then everything
+  else (type to filter):
+  - on a motion line (J, L ...): teach or record its position, teach from a PR, J <-> L, scale speeds, FINE / CNT,
+    offset positions;
+  - inside `/POS`: the position tools (offset, axis values, another frame, mirror, relabel frames, clean up, compare);
+  - on a register or a signal: Renumber Register / I-O, Sync Inline Comments, Remove Listing States;
+  - on a CALL or RUN: Inline Called Program Here, the call graph; on a label or a jump: Renumber Labels, the flowchart;
+  - at the top of the listing: Insert Program Header, Renumber Lines, Copy Program Without Position Data;
+  - with lines picked: Extract Selection to New Program, Renumber to 1:.
+  The menu itself is unchanged below that entry. (The menu cannot reorder itself: VS Code builds it in the same
+  step that moves the cursor to the click, so it would show the entries of the line you were on before.)
+
 ## 26.119.12 - 2026-11-30 - Flowchart: files to share, loops that can be read
 
 ### Flowchart: files to share

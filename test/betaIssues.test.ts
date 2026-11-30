@@ -128,9 +128,10 @@ export function run(check: (cond: unknown, msg: string) => void): void {
     check(new Set(tpKeys).size === tpKeys.length, `a TP editor key is bound once: ${tpKeys.filter((k, i) => tpKeys.indexOf(k) !== i).join(', ')}`);
 
     // #1: what edits the document is not offered in a document that cannot be edited
-    const submenu: Array<{ command: string; when?: string }> = manifest.contributes.menus['robotCode.tp.submenu'];
-    const readOk = ['robotCode.tp.showCallGraph', 'robotCode.tp.showFlow', 'robotCode.tp.comparePositions', 'robotCode.tp.stripPositions'];
-    const open = submenu.filter(m => !m.when && !readOk.includes(m.command));
+    const submenu: Array<{ command?: string; when?: string }> = manifest.contributes.menus['robotCode.tp.submenu'];
+    // (For This Line... only lists commands; each of them looks after a read-only file itself)
+    const readOk = ['robotCode.tp.showCallGraph', 'robotCode.tp.showFlow', 'robotCode.tp.comparePositions', 'robotCode.tp.stripPositions', 'robotCode.tp.here'];
+    const open = submenu.filter(m => m.command && !(m.when ?? '').includes('!editorReadonly') && !readOk.includes(m.command));
     check(open.length === 0, `TP menu entries shown in a read-only file: ${open.map(m => m.command).join(', ')}`);
     // #2: Download is reachable from the row, the tab, the editor and the Explorer.
     // The editor/Explorer entries now live one level down, under the shared "Robot Code" submenu.
