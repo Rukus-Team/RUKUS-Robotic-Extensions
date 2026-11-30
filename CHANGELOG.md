@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Flowchart: files to share
+- The Program Flow view (TP and KAREL) has three **Save** buttons beside **Copy as Mermaid**, for showing a
+  flowchart to someone who does not have the extension. Each saves the chart as it is drawn here, not as another
+  tool lays it out:
+  - **Save web page**: one `.html` file that opens in any browser, with the same pan, zoom and **Fit**, and a
+    **Print** button.
+  - **Save PDF**: the chart at a size that can be read, on as many pages as that takes. A page break falls between
+    rows of blocks, never through one; a wide chart takes wider paper (Letter on its side, then Tabloid) before it
+    is cut into columns; each page says which part it is.
+  - **Save draw.io**: a diagram for diagrams.net (free, in a browser) with a real box per block and an arrow per
+    jump, placed as here, that the other person can move and edit.
+- Mermaid lays a chart out its own way and shrinks a big one until it cannot be read; **Copy as Mermaid** stays for
+  where Mermaid is wanted.
+
 ## 26.119.11 - 2026-11-30 - New icon
 
 ### Changed
