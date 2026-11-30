@@ -1,7 +1,7 @@
 /**
  * The TP right-click menu knows where the cursor is (packages/fanuc/src/tp/menuContext.ts; Sam 2026-11-30: a J or L
  * line gave the same thirty commands as anywhere): the place the cursor is on, what "For This Line..." offers
- * there, and the menu in package.json (that entry first, then every command). Wired in by test/run.ts: `run(check)`.
+ * there, and the menus in package.json (that entry first in RUKUS, every command in FANUC TP). Wired in by test/run.ts: `run(check)`.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -50,8 +50,13 @@ export function run(check: (cond: unknown, msg: string) => void): void {
   type Entry = { command?: string; submenu?: string; when?: string; group?: string };
   const menu: Entry[] = manifest.contributes.menus['robotCode.tp.submenu'];
   const inMenu = new Set(menu.map(m => m.command!.replace('robotCode.tp.', '')));
-  check(menu[0].command === 'robotCode.tp.here' && !menu[0].when, 'tp menu: For This Line... is first and always there');
-  check(menu.length >= 31 && menu.every(m => m.command), `tp menu: every command is in the menu itself (${menu.length})`);
+  // Sam 2026-11-30: the line's own list is the default, one level up (RUKUS > For This Line...), above FANUC TP
+  const rukus: Entry[] = manifest.contributes.menus['robotCode.menu'];
+  const here = rukus.find(m => m.command === 'robotCode.tp.here');
+  check(here?.when === 'editorLangId == fanuc-tp', 'tp menu: For This Line... is in the RUKUS menu of a TP program');
+  check(rukus.every(m => m === here || (m.group ?? '') > (here?.group ?? '')), 'tp menu: For This Line... is the first entry of the RUKUS menu');
+  check(!menu.some(m => m.command === 'robotCode.tp.here'), 'tp menu: For This Line... is not a second time inside FANUC TP');
+  check(menu.length >= 30 && menu.every(m => m.command), `tp menu: every command is in the menu itself (${menu.length})`);
   check(!JSON.stringify(manifest.contributes.menus).includes('robotCode.tp.at'), 'tp menu: nothing depends on a key set from the cursor (it is one click behind)');
   check((manifest.contributes.commands as Array<{ command: string }>).some(c => c.command === 'robotCode.tp.here'), 'tp menu: For This Line... is a declared command');
   const places = ['motion', 'pos', 'data', 'call', 'label', 'line', 'header'] as const;

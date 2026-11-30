@@ -1,6 +1,6 @@
 /**
  * What the cursor is on in a TP program, and the commands that fit it, for "For This Line..." at the top of the
- * right-click menu (Sam 2026-11-30: right-clicking a J or L line gave the same thirty commands as anywhere else).
+ * RUKUS right-click menu (Sam 2026-11-30: right-clicking a J or L line gave the same thirty commands as anywhere else).
  * It is a list opened by a command, not `when` clauses on a context key: VS Code moves the cursor to the click and
  * builds the menu in the same step, so a key set from the cursor was always one click behind (seen on screen, the
  * first try). The command runs after the cursor has moved. Pure: the editor side is in commands.ts.

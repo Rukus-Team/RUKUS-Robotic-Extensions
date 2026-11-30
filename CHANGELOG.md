@@ -1,5 +1,13 @@
 # Changelog
 
+## 26.119.14 - 2026-11-30 - TP right-click: the line's commands first
+
+### "For This Line..." is the first entry of the RUKUS menu
+- Right-click in a TP program, **RUKUS > For This Line...**: one level less than before (it was inside FANUC TP).
+- The list now shows only what fits the line you clicked. Its last entry, **All other FANUC TP commands**, adds
+  the rest of the menu under it (the ones already shown are not repeated); it stays in view while you type.
+- **RUKUS > FANUC TP** still holds every command, as before.
+
 ## 26.119.13 - 2026-11-30 - TP right-click: For This Line...
 
 ### TP right-click menu: "For This Line..."

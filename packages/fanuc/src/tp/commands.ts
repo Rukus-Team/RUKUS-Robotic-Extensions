@@ -30,8 +30,10 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
 
   const reg = commandRegistrar(ctx, s.output);
 
-  // "For This Line..." (top of RUKUS > FANUC TP): a list with what fits the place the cursor is on first, then
-  // every other TP command. Worked out when it is chosen, after a right-click has moved the cursor (menuContext.ts).
+  // "For This Line..." (top of the RUKUS right-click menu, above FANUC TP): a list with what fits the place the
+  // cursor is on, and "All other FANUC TP commands" under it, which adds the rest of the menu below (Sam 2026-11-30:
+  // the line's own commands are the default, the whole list one step away). Worked out when it is chosen, after a
+  // right-click has moved the cursor (menuContext.ts).
   reg('robotCode.tp.here', async () => {
     const ed = tpEditor(); if (!ed) return;
     const doc = ed.document, at = ed.selection.active;
@@ -51,14 +53,29 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
       motion: 'a motion line', pos: 'the positions', data: 'a register or signal', call: 'a program call',
       label: 'a label or jump', line: 'this line', header: 'the top of the program',
     };
-    const items: Item[] = [
-      { label: `For ${where[place]}`, kind: vscode.QuickPickItemKind.Separator },
-      ...first.map(item),
-      { label: 'Everything else', kind: vscode.QuickPickItemKind.Separator },
-      ...menu.filter(c => !first.includes(c)).map(item),
-    ];
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: `FANUC TP: line ${at.line + 1}, ${where[place]}` });
-    if (picked?.command) await vscode.commands.executeCommand(picked.command);
+    const rest = menu.filter(c => !first.includes(c)).map(item);
+    const head: Item[] = [{ label: `For ${where[place]}`, kind: vscode.QuickPickItemKind.Separator }, ...first.map(item)];
+    // stays in view while typing, so a command that is not in the short list is one Enter away
+    const expand: Item = { label: '$(chevron-down) All other FANUC TP commands', description: `${rest.length} more`, alwaysShow: true };
+    const list = vscode.window.createQuickPick<Item>();
+    list.placeholder = `FANUC TP: line ${at.line + 1}, ${where[place]}`;
+    list.items = rest.length ? [...head, { label: '', kind: vscode.QuickPickItemKind.Separator }, expand] : head;
+    const picked = await new Promise<string | undefined>(done => {
+      list.onDidAccept(() => {
+        const chosen = list.selectedItems[0];
+        if (chosen === expand) {
+          // the same list, grown: what was shown stays where it was, the rest of the menu follows
+          list.items = [...head, { label: 'Everything else', kind: vscode.QuickPickItemKind.Separator }, ...rest];
+          list.activeItems = rest.slice(0, 1);
+          return;
+        }
+        done(chosen?.command); list.hide();
+      });
+      list.onDidHide(() => done(undefined));
+      list.show();
+    });
+    list.dispose();
+    if (picked) await vscode.commands.executeCommand(picked);
   });
 
   reg('robotCode.tp.renumber', async () => {
