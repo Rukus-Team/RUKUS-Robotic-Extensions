@@ -7,7 +7,7 @@
 import { inflateSync } from 'node:zlib';
 import { parseTp } from '@fanuc/tp/parser';
 import { buildFlow } from '@fanuc/tp/flow';
-import { layout, render } from '@fanuc/tp/flowRender';
+import { layout, railsOf, render, type Placed } from '@fanuc/tp/flowRender';
 import { flowDrawio, flowPdf, flowWebPage, paging } from '@fanuc/tp/flowExport';
 
 const PROG = [
@@ -38,6 +38,14 @@ export function run(check: (cond: unknown, msg: string) => void): void {
   const drawing = (html: string) => html.slice(html.indexOf('<g id="root">'), html.indexOf('</svg>'));
   check(drawing(page) === drawing(inEditor), 'flow web page: the drawing is the editor\'s, mark for mark');
   check(page.includes('part &lt;ready&gt;'), 'flow web page: text is escaped');
+
+  // ---- loops: a lane each where they overlap, the label under the block the loop leaves (Sam 2026-11-30) ----
+  check(page.includes('class="elabel-g back"') && !page.includes('rotate(90'), 'flow view: the label of a loop hangs under its block, not along the rail');
+  const at = (y: number, h = 40) => ({ x: 0, y, w: 100, h } as Placed);
+  const loopy = { nodes: [], unresolved: [], edges: [{ from: 3, to: 0, kind: 'jump', back: true }, { from: 2, to: 1, kind: 'jump', back: true }, { from: 5, to: 4, kind: 'jump', back: true }] } as unknown as Parameters<typeof railsOf>[0];
+  const lanes = railsOf(loopy, [at(0), at(100), at(200), at(300), at(400), at(500)], 1000);
+  check(lanes.lanes === 2 && lanes.rails.get(0) !== lanes.rails.get(1), `flow rails: a loop inside another runs in its own lane (${lanes.lanes} lanes)`);
+  check(lanes.rails.get(2) === lanes.rails.get(0), 'flow rails: a loop below the others takes the first lane again');
 
   // ---- the PDF ----
   const pdf = Buffer.from(flowPdf(g, 'FLOWX'));

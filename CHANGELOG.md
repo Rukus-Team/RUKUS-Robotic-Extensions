@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 26.119.12 - 2026-11-30 - Flowchart: files to share, loops that can be read
 
 ### Flowchart: files to share
 - The Program Flow view (TP and KAREL) has three **Save** buttons beside **Copy as Mermaid**, for showing a
@@ -13,6 +13,9 @@
     is cut into columns; each page says which part it is.
   - **Save draw.io**: a diagram for diagrams.net (free, in a browser) with a real box per block and an arrow per
     jump, placed as here, that the other person can move and edit.
+- **Loops can be read.** The label of a loop back (`TRUE: DI[25]=ON -> LBL[10]`) hangs under the block the loop
+  leaves, every line of it, with that block's other labels; it lay along the line at the right, where the labels of
+  several loops covered each other. Loops whose ways up overlap run in lanes of their own.
 - Mermaid lays a chart out its own way and shrinks a big one until it cannot be read; **Copy as Mermaid** stays for
   where Mermaid is wanted.
 

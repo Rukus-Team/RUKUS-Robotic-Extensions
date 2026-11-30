@@ -21,7 +21,7 @@ interface Route {
   back?: { x1: number; y1: number; x2: number; y2: number; rail: number };
   /** a forward arrow: from the source's foot to the target's head */
   down?: { x1: number; y1: number; x2: number; y2: number; midY: number; straight: boolean };
-  /** the label's box and lines (forward arrows) */
+  /** the label's box and lines */
   label?: { lines: string[]; x: number; top: number; w: number; h: number };
 }
 
@@ -40,8 +40,7 @@ function boxText(g: FlowGraph, p: Placed): BoxText {
 }
 
 /** Every arrow's path and label, placed as the editor's view places them. */
-function routes(g: FlowGraph, placed: Placed[], width: number): Route[] {
-  const rightRail = width - 60;
+function routes(g: FlowGraph, placed: Placed[], width: number, rails: Map<number, number>): Route[] {
   const stackY = new Map<number, number>();
   const out: Route[] = [];
   g.edges.forEach((e, i) => {
@@ -49,7 +48,15 @@ function routes(g: FlowGraph, placed: Placed[], width: number): Route[] {
     if (!a || !b) return;
     const text = edgeCaption(g, e);
     if (e.back) {
-      out.push({ e, text, back: { x1: a.x + a.w, y1: a.y + a.h - 14, x2: b.x + b.w, y2: b.y + 14, rail: rightRail + (i % 5) * 8 } });
+      const route: Route = { e, text, back: { x1: a.x + a.w, y1: a.y + a.h - 14, x2: b.x + b.w, y2: b.y + 14, rail: rails.get(i) ?? width - 60 } };
+      if (text) {
+        // under the block it leaves, with that block's other labels (as the view draws it)
+        const { lines, w, h } = labelBox(text);
+        const top = stackY.get(e.from) ?? a.y + a.h + 8;
+        stackY.set(e.from, top + h + 6);
+        route.label = { lines, x: a.x + a.w / 2, top, w, h };
+      }
+      out.push(route);
       return;
     }
     const x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y;
@@ -165,7 +172,7 @@ function rgb(hex: string): string {
 }
 
 /** the drawing commands of the whole chart, in the chart's own pixels with y down (each page transforms and clips them) */
-function chartOps(g: FlowGraph, placed: Placed[], width: number): string {
+function chartOps(g: FlowGraph, placed: Placed[], width: number, rails: Map<number, number>): string {
   const ops: string[] = [];
   // text in a space whose y runs down: its own matrix turns the letters the right way up
   const text = (font: string, size: number, x: number, y: number, s: string, colour: string) =>
@@ -175,7 +182,7 @@ function chartOps(g: FlowGraph, placed: Placed[], width: number): string {
     const bx = x - dx * 8, by = y - dy * 8, px = -dy * 3.5, py = dx * 3.5;
     ops.push(`${rgb(colour)} rg ${n2(x)} ${n2(y)} m ${n2(bx + px)} ${n2(by + py)} l ${n2(bx - px)} ${n2(by - py)} l f`);
   };
-  const all = routes(g, placed, width);
+  const all = routes(g, placed, width, rails);
   // the arrows first, then every label over them: an arrow never runs through another arrow's words
   for (const r of all) {
     const { colour, dash } = arrowOf(r.e);
@@ -184,9 +191,6 @@ function chartOps(g: FlowGraph, placed: Placed[], width: number): string {
       const b = r.back;
       ops.push(`${n2(b.x1)} ${n2(b.y1)} m ${n2(b.rail)} ${n2(b.y1)} l ${n2(b.rail)} ${n2(b.y2)} l ${n2(b.x2 + 8)} ${n2(b.y2)} l S`);
       head(b.x2, b.y2, -1, 0, colour);
-      const first = wrap(r.text, LABEL_WRAP)[0] ?? '';
-      // the label runs down the rail, as in the editor's view
-      if (first) ops.push(`BT /F1 10 Tf ${rgb(INK.text)} rg 0 1 1 0 ${n2(b.rail + 6)} ${n2((b.y1 + b.y2) / 2)} Tm (${winAnsi(first + (first.length < r.text.length ? ' …' : ''))}) Tj ET`);
     } else if (r.down) {
       const d = r.down;
       ops.push(d.straight
@@ -226,12 +230,12 @@ function chartOps(g: FlowGraph, placed: Placed[], width: number): string {
  * Each page says which part it is.
  */
 export function flowPdf(g: FlowGraph, name: string): Uint8Array {
-  const { placed, width, height } = layout(g);
+  const { placed, width, height, rails } = layout(g);
   const rowTops = [...new Set(placed.filter(Boolean).map(p => p.y))].sort((a, b) => a - b);
   const plan = paging(width, height, rowTops);
   const { paperW, paperH } = plan;
   const roomW = paperW - 2 * POINT.margin, roomH = paperH - 2 * POINT.margin - POINT.header;
-  const chart = chartOps(g, placed, width);
+  const chart = chartOps(g, placed, width, rails);
   const s = plan.scale;
   // a page no block reaches (the corner of a chart cut both ways) would be blank paper: left out
   const pages = plan.pages.filter(page => placed.some(p => p && p.x < page.x + page.w && p.x + p.w > page.x && p.y < page.y + page.h && p.y + p.h > page.y));
@@ -286,7 +290,7 @@ const attr = (s: string) => escapeHtml(s).replace(/\n/g, '&#10;');
  * other person can move, recolour and re-word it.
  */
 export function flowDrawio(g: FlowGraph, name: string): string {
-  const { placed, width, height } = layout(g);
+  const { placed, width, height, rails } = layout(g);
   const cells: string[] = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
   for (const p of placed) {
     if (!p) continue;
@@ -297,7 +301,7 @@ export function flowDrawio(g: FlowGraph, name: string): string {
     const style = `${round}whiteSpace=nowrap;html=1;align=left;verticalAlign=top;spacingLeft=8;spacingTop=2;overflow=hidden;fontFamily=Courier New;fontSize=11;fontColor=${INK.text};fillColor=${INK.box};strokeColor=${stripeOf(p.n.kind)};strokeWidth=1.5;`;
     cells.push(`<mxCell id="n${p.n.id}" value="${attr(html)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${n2(p.x)}" y="${n2(p.y)}" width="${n2(p.w)}" height="${n2(p.h)}" as="geometry"/></mxCell>`);
   }
-  routes(g, placed, width).forEach((r, i) => {
+  routes(g, placed, width, rails).forEach((r, i) => {
     const { colour, dash } = arrowOf(r.e);
     const look = `rounded=1;html=1;strokeColor=${colour};strokeWidth=1.5;fontFamily=Courier New;fontSize=10;fontColor=${colour === INK.arrow ? INK.text : colour};labelBackgroundColor=#ffffff;${dash ? 'dashed=1;' : ''}`;
     const label = attr(wrap(r.text, LABEL_WRAP).map(escapeHtml).join('<br>'));

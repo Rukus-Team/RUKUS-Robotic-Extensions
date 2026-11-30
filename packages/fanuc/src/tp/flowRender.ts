@@ -67,7 +67,33 @@ export function wrap(text: string, max: number): string[] {
   return out;
 }
 
-export function layout(g: FlowGraph): { placed: Placed[]; width: number; height: number } {
+/** how far apart two loop-back arrows run up the right side */
+export const RAIL_GAP = 10;
+
+/**
+ * A lane for each loop-back arrow, counted from `first` (the x of the innermost): arrows whose ways up overlap get
+ * different lanes, taken in the order their tops come, so short loops stay inside long ones where they can.
+ */
+export function railsOf(g: FlowGraph, placed: Placed[], first: number): { rails: Map<number, number>; lanes: number } {
+  const loops = g.edges.map((e, i) => ({ e, i })).filter(x => x.e.back && placed[x.e.from] && placed[x.e.to]).map(x => {
+    const from = placed[x.e.from].y + placed[x.e.from].h - 14, to = placed[x.e.to].y + 14;
+    return { i: x.i, top: Math.min(from, to), bottom: Math.max(from, to) };
+  }).sort((p, q) => p.top - q.top || p.bottom - q.bottom);
+  const ends: number[] = [];   // where the last arrow in each lane stops
+  const rails = new Map<number, number>();
+  for (const loop of loops) {
+    let lane = ends.findIndex(end => end + 6 < loop.top);
+    if (lane < 0) { lane = ends.length; ends.push(loop.bottom); } else ends[lane] = loop.bottom;
+    rails.set(loop.i, first + lane * RAIL_GAP);
+  }
+  return { rails, lanes: ends.length };
+}
+
+/**
+ * `rails` is where each loop-back arrow (by its index in `g.edges`) runs up the right side: two loops whose ways up
+ * overlap get lanes of their own, so no two share a line.
+ */
+export function layout(g: FlowGraph): { placed: Placed[]; width: number; height: number; rails: Map<number, number> } {
   const N = g.nodes.length;
   const layer = new Array<number>(N).fill(0);
   // forward edges only (block order is a topological order for them)
@@ -80,7 +106,8 @@ export function layout(g: FlowGraph): { placed: Placed[]; width: number; height:
   // Room between rows for the edge labels. Labels hang below the node an edge LEAVES, one
   // under the other when several edges leave the same node (a branch has two), so the gap
   // after a row is the tallest such stack in it.
-  const stackHeightOf = (id: number) => g.edges.filter(e => e.from === id && !e.back).reduce((h, e) => h + labelBox(edgeCaption(g, e)).h + 6, 0);
+  // a loop back has its label there too (it ran up the rail, where the labels of several loops lay on each other)
+  const stackHeightOf = (id: number) => g.edges.filter(e => e.from === id).reduce((h, e) => h + labelBox(edgeCaption(g, e)).h + 6, 0);
   const byLayer = new Map<number, number[]>();
   for (let i = 0; i < N; i++) { const arr = byLayer.get(layer[i]) ?? []; arr.push(i); byLayer.set(layer[i], arr); }
   const layers = [...byLayer.keys()].sort((a, b) => a - b);
@@ -110,7 +137,9 @@ export function layout(g: FlowGraph): { placed: Placed[]; width: number; height:
     const preds = g.edges.filter(e => e.to === id && !e.back).map(e => xpos[e.from]);
     return preds.length ? preds.reduce((a, b) => a + b, 0) / preds.length : xpos[id] || 0;
   }
-  return { placed, width: totalW, height: y + 40 };
+  const { rails, lanes } = railsOf(g, placed, totalW - 60);
+  // the first lanes fit in the margin the drawing already has; more of them widen it
+  return { placed, width: totalW + Math.max(0, lanes - 5) * RAIL_GAP, height: y + 40, rails };
 }
 
 /**
@@ -119,7 +148,7 @@ export function layout(g: FlowGraph): { placed: Placed[]; width: number; height:
  * (no editor theme to take them from), pan, zoom, Fit and Print, and nothing that needs the extension.
  */
 export function render(g: FlowGraph, name: string, standalone = false): string {
-  const { placed, width, height } = layout(g);
+  const { placed, width, height, rails } = layout(g);
   const nodeSvg = placed.map(p => {
     const n = p.n;
     const shown = shownLines(n);
@@ -143,7 +172,6 @@ export function render(g: FlowGraph, name: string, standalone = false): string {
     </g>`;
   }).join('');
 
-  const rightRail = width - 60;
   // where the next label leaving each node goes: they stack downwards from the node's foot
   const stackY = new Map<number, number>();
   const edgeSvg = g.edges.map((e, i) => {
@@ -154,10 +182,19 @@ export function render(g: FlowGraph, name: string, standalone = false): string {
     if (e.back) {
       // loop: leave source at right edge, go to the rail, up, and enter target's right edge
       const x1 = a.x + a.w, y1 = a.y + a.h - 14, x2 = b.x + b.w, y2 = b.y + 14;
-      const rail = rightRail + (i % 5) * 8;
+      const rail = rails.get(i) ?? width - 60;
       const d = `M${x1},${y1} H${rail} V${y2} H${x2}`;
-      const first = wrap(text, LABEL_WRAP)[0] ?? '';
-      return `<path class="edge back ${e.kind}" d="${d}" marker-end="url(#arrow-back)"><title>${escapeHtml(text)}</title></path>${text ? `<text class="elabel" x="${rail + 6}" y="${(y1 + y2) / 2}" transform="rotate(90 ${rail + 6},${(y1 + y2) / 2})"><title>${escapeHtml(text)}</title>${escapeHtml(first)}${first.length < text.length ? '…' : ''}</text>` : ''}`;
+      // its label hangs under the block it leaves, with the block's other labels, every line of it
+      let hung = '';
+      if (text) {
+        const { lines, w: bw, h: bh } = labelBox(text);
+        const top = stackY.get(e.from) ?? a.y + a.h + 8;
+        stackY.set(e.from, top + bh + 6);
+        const lx = a.x + a.w / 2;
+        const tspans = lines.map((l, k) => `<tspan x="${lx}" dy="${k === 0 ? 0 : 13}">${escapeHtml(l)}</tspan>`).join('');
+        hung = `<g class="elabel-g back"><title>${escapeHtml(text)}</title><rect x="${lx - bw / 2}" y="${top}" width="${bw}" height="${bh}" rx="3"/><text class="elabel back" x="${lx}" y="${top + 10}" text-anchor="middle">${tspans}</text></g>`;
+      }
+      return `<path class="edge back ${e.kind}" d="${d}" marker-end="url(#arrow-back)"><title>${escapeHtml(text)}</title></path>${hung}`;
     }
     const x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y;
     const midY = y1 + (y2 - y1) / 2;
@@ -198,6 +235,7 @@ export function render(g: FlowGraph, name: string, standalone = false): string {
   .elabel { font: 10.5px var(--vscode-editor-font-family, monospace); fill: var(--vscode-foreground) } .elabel-g rect { fill: var(--vscode-editor-background); stroke: var(--vscode-panel-border, #444); stroke-width: .8 }
   .elabel.true, .elabel.case { fill: var(--vscode-charts-purple, #c678dd) } .elabel-g.true rect, .elabel-g.case rect { stroke: var(--vscode-charts-purple, #c678dd) }
   .elabel.false { fill: var(--vscode-charts-orange, #d19a66) } .elabel-g.false rect { stroke: var(--vscode-charts-orange, #d19a66) }
+  .elabel.back { fill: var(--vscode-charts-blue, #61afef) } .elabel-g.back rect { stroke: var(--vscode-charts-blue, #61afef); stroke-dasharray: 4 3 }
   marker path { fill: var(--vscode-editorLineNumber-foreground) } marker.back path { fill: var(--vscode-charts-blue, #61afef) }
   .warn { color: var(--vscode-editorWarning-foreground) }
 </style></head><body>
