@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { parseTp, type TpProgram, type TpDataRef, type Span, findLabel, findPosition, positionMarkdown, describePosition, IO_KINDS } from './parser';
+import { parseTp, type TpProgram, type TpDataRef, type Span, findLabel, findPosition, positionMarkdown, describePosition, IO_KINDS, wholeBody } from './parser';
 import { lookupTpDoc, lookupTpDocsAt, DATA_KIND_DOCS, TP_INSTRUCTION_COMPLETIONS, TP_OPERAND_COMPLETIONS, operandContext } from './docs';
 import { readSnippets, blockTails, blockContinuation, statementStart } from '@core/snippets';
 import { fileBaseName, programNameProblem } from '../programName';
@@ -21,6 +21,7 @@ import { FanucServices } from '../services';
 import { spanToRange, spanContains, config, md, escapeMd, programNameFromUri } from '@core/util';
 import { resolveProgram } from '@core/resolve';
 import { frameHover } from './frameHover';
+import { headerDocAt } from './headerDocs';
 import { alarmAt, alarmHover } from '../alarms/alarmHover';
 import { ORDER_FILE, parseOrderFile, catalogOptionInstalled, cachedOptionsForRobot, type ControllerOption } from '../live/controllerOptions';
 import { boundRobot } from '@core/robotBinding';
@@ -311,6 +312,9 @@ class TpHover implements vscode.HoverProvider {
     // UFRAME_NUM=3 / UTOOL_NUM=2 / UFRAME[3] / the UF : 3, UT : 2 header of a /POS block: what that frame is
     const fh = frameHover(this.s, doc, pos);
     if (fh) return fh;
+    // the top of the listing: /PROG, /ATTR and the header's attributes (OWNER, PROTECT, the TCD task settings ...)
+    const hd = headerDocAt(doc.lineAt(pos.line).text, pos.character, prog.sections.mn === undefined || pos.line < prog.sections.mn);
+    if (hd) return new vscode.Hover(md(...hd.lines), new vscode.Range(pos.line, hd.start, pos.line, hd.end));
     // instruction docs
     const line = prog.lines.find(l => l.line === pos.line);
     if (!line || (line.kind !== 'instruction' && line.kind !== 'motion' && line.kind !== 'continuation' && line.kind !== 'comment' && line.kind !== 'remark')) return undefined;
@@ -796,7 +800,7 @@ class TpFolding implements vscode.FoldingRangeProvider {
     const stack: number[] = [];
     for (const l of prog.lines) {
       if (l.kind !== 'instruction') continue;
-      if (/^IF\b.*\bTHEN\s*$/.test(l.body) || /^FOR\b/.test(l.body)) stack.push(l.line);
+      if (/^IF\b.*\bTHEN\s*$/.test(wholeBody(l)) || /^FOR\b/.test(l.body)) stack.push(l.line);
       else if (/^(ENDIF|ENDFOR)\b/.test(l.body)) { const start = stack.pop(); if (start !== undefined && l.line > start) out.push(new vscode.FoldingRange(start, l.line)); }
       else if (/^ELSE\s*$/.test(l.body)) { const start = stack.pop(); if (start !== undefined && l.line - 1 > start) out.push(new vscode.FoldingRange(start, l.line - 1)); stack.push(l.line); }
     }

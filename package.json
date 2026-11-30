@@ -2,7 +2,7 @@
   "name": "robot-code",
   "displayName": "RUKUS Robotic Extensions — FANUC & ABB (Beta)",
   "description": "BETA - in active development, not yet proven on a live cell. One extension for FANUC and ABB robots: FANUC TP (.ls) and KAREL (.kl), ABB RAPID (.mod/.sys/.prg) with hover docs, go-to-definition, diagnostics, linting, flowcharts and call graphs; controller backups and live controllers (FANUC over HTTP/FTP, ABB IRC5 and OmniCore over Robot Web Services) with registers, RAPID data, I/O, alarms and positions; ktrans integration and the RUKUS desktop app.",
-  "version": "26.119.9",
+  "version": "26.119.10",
   "publisher": "rukus-team",
   "license": "MIT",
   "repository": {
@@ -760,6 +760,18 @@
         "title": "Lint Folder…",
         "category": "RUKUS",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "robotCode.ftp.mgetScript",
+        "title": "Copy mget Script",
+        "category": "RUKUS",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "robotCode.ftp.mputScript",
+        "title": "Copy mput Script",
+        "category": "RUKUS",
+        "icon": "$(cloud-upload)"
       },
       {
         "command": "robotCode.lint.clear",
@@ -3229,6 +3241,16 @@
       ],
       "explorer/context": [
         {
+          "command": "robotCode.ftp.mgetScript",
+          "when": "resourceScheme == file",
+          "group": "6_copypath@8"
+        },
+        {
+          "command": "robotCode.ftp.mputScript",
+          "when": "resourceScheme == file",
+          "group": "6_copypath@9"
+        },
+        {
           "command": "robotCode.compare.clean",
           "when": "resourceExtname =~ /^\\.(ls|kl)$/i && !robotCode.hideFanuc && !robotCode.fanucOff",
           "group": "3_compare@9"
@@ -3352,7 +3374,7 @@
       {
         "view": "robotCode.rukusClusters",
         "when": "!robotCode.rukusAvailable",
-        "contents": "RUKUS Studio was not found.\n[Get RUKUS](command:robotCode.rukus.revealData)\n[Set Up a Cell by Hand](command:robotCode.containers.initCell)\nElsewhere? Set `robotCode.rukus.dataFolder`."
+        "contents": "RUKUS was not found.\n[Get RUKUS](command:robotCode.rukus.revealData)\n[Set Up a Cell by Hand](command:robotCode.containers.initCell)\nElsewhere? Set `robotCode.rukus.dataFolder`."
       },
       {
         "view": "robotCode.snapshot",

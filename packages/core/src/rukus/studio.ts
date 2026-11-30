@@ -1,28 +1,40 @@
 /**
- * RUKUS Studio's data on disk, read by the extension. Studio is the successor of the RUKUS
- * desktop app; the extension reads both (two-way compatibility is the goal), and Studio wins
- * when both are on the PC. No vscode import - test/sideBar.test.ts runs this against a
- * folder shaped like the real thing.
+ * RUKUS's data on disk, read by the extension. RUKUS (in this code "Studio", its working name
+ * until 2026-11) is the successor of the older desktop app, RUKUS Classic; the extension reads
+ * both, and RUKUS wins when both are on the PC. No vscode import - test/sideBar.test.ts runs
+ * this against a folder shaped like the real thing.
  *
- * Where Studio keeps things (rukus-studio: Rukus.Studio.Core/StudioPaths.cs, ShellSettings.cs,
- * Workspace.cs):
+ * Where RUKUS keeps things (rukus-studio: Rukus.Core/RukusPaths.cs, ShellSettings.cs,
+ * Workspace.cs), and where it kept them under its working name (still read: a PC that was
+ * not updated yet, a workspace left in the old folder):
  *
- *     %LOCALAPPDATA%\Programs\RUKUS Studio\Rukus.Studio.exe     the installed app
- *     %LOCALAPPDATA%\RUKUS Studio\shell.json                     "workspace": the folder open last
- *     Documents\RUKUS Studio\Workspace\                          the default workspace folder
- *         rukus-workspace.json                                   clusters ("containers") and robots
- *         <cluster path>\<robot name>\<dated backup>\            a robot's folder and its backups
+ *     %LOCALAPPDATA%\Programs\RUKUS\Rukus.exe (+ Rukus-Run.exe)   the installed app
+ *         was  Programs\RUKUS Studio\Rukus.Studio.exe
+ *     %LOCALAPPDATA%\RUKUS\shell.json                             "workspace": the folder open last
+ *         was  %LOCALAPPDATA%\RUKUS Studio\shell.json
+ *     Documents\RUKUS\Workspace\                                  the default workspace folder
+ *         was  Documents\RUKUS Studio\Workspace\
+ *         rukus-workspace.json                                    clusters ("containers") and robots
+ *         <cluster path>\<robot name>\<dated backup>\             a robot's folder and its backups
+ *
+ * RUKUS Classic installs to the same Programs\RUKUS as RUKUS.exe, so the program file alone
+ * does not tell the two apart: Rukus-Run.exe beside it does (Classic has RUKUS.Scheduler.exe).
  *
  * A workspace's clusters nest ("Plant A/Line 2/Cell 1"); a robot sits in exactly one, or at the
- * top level ("" container). Passwords are never in the file (Studio keeps them in the OS store).
+ * top level ("" container). Passwords are never in the file (RUKUS keeps them in the OS store).
  */
 import * as path from 'node:path';
 import { realFs, deviceOf, type FsLike, type RukusCluster, type RukusRobot } from './store';
 
 export const STUDIO_WORKSPACE_FILE = 'rukus-workspace.json';
-export const STUDIO_PRODUCT_FOLDER = 'RUKUS Studio';
-export const STUDIO_EXE = 'Rukus.Studio.exe';
-/** Studio's default workspace folder name under Documents\RUKUS Studio */
+export const STUDIO_PRODUCT_FOLDER = 'RUKUS';
+export const STUDIO_EXE = 'Rukus.exe';
+/** beside the exe in every RUKUS package; RUKUS Classic, in a folder of the same name, has none */
+export const STUDIO_RUNNER = 'Rukus-Run.exe';
+/** the folder and program names RUKUS had under its working name (before 2026-11-18) */
+export const STUDIO_OLD_PRODUCT_FOLDER = 'RUKUS Studio';
+export const STUDIO_OLD_EXE = 'Rukus.Studio.exe';
+/** RUKUS's default workspace folder name under Documents\RUKUS */
 export const STUDIO_DEFAULT_WORKSPACE = 'Workspace';
 
 export interface StudioEnv {
@@ -30,12 +42,12 @@ export interface StudioEnv {
   localAppData?: string;
   /** the user's Documents folder */
   documents: string;
-  /** RUKUS_STUDIO_HOME: Studio's data folder when set (its own override) */
+  /** RUKUS_HOME (RUKUS_STUDIO_HOME before 2026-11-18): RUKUS's data folder when set (its own override) */
   studioHome?: string;
 }
 
 export interface StudioLocation {
-  /** Rukus.Studio.exe was found */
+  /** RUKUS's program file was found (Rukus.exe with its runner, or the older Rukus.Studio.exe) */
   installed: boolean;
   exe?: string;
   /** the workspace folder (holding rukus-workspace.json), when one was found */
@@ -43,26 +55,38 @@ export interface StudioLocation {
 }
 
 /**
- * Where Studio is: the exe in its per-user install folder, and the workspace it had open last
- * (shell.json), else the default Documents\RUKUS Studio\Workspace when that holds a workspace file.
+ * Where RUKUS is: the exe in its per-user install folder, and the workspace it had open last
+ * (shell.json), else the default Documents\RUKUS\Workspace when that holds a workspace file.
+ * Today's names first, then the ones it had under its working name.
  */
 export function locateStudio(env: StudioEnv, f: FsLike = realFs): StudioLocation {
-  const exe = env.localAppData ? pathsFor(env.localAppData).join(env.localAppData, 'Programs', STUDIO_PRODUCT_FOLDER, STUDIO_EXE) : undefined;
-  const installed = !!exe && f.exists(exe);
-  const dataRoot = env.studioHome || (env.localAppData ? pathsFor(env.localAppData).join(env.localAppData, STUDIO_PRODUCT_FOLDER) : undefined);
+  const exe = installedExe(env, f);
+  const installed = !!exe;
+  const dataRoots = env.studioHome ? [env.studioHome]
+    : env.localAppData ? [STUDIO_PRODUCT_FOLDER, STUDIO_OLD_PRODUCT_FOLDER].map(n => pathsFor(env.localAppData!).join(env.localAppData!, n)) : [];
   const candidates: string[] = [];
-  if (dataRoot) {
+  for (const dataRoot of dataRoots) {
     const shell = f.readText(pathsFor(dataRoot).join(dataRoot, 'shell.json'));
-    if (shell) {
-      try {
-        const ws = JSON.parse(shell)?.workspace;
-        if (typeof ws === 'string' && ws.trim()) candidates.push(ws.trim());
-      } catch { /* a half-written shell.json: the default below */ }
-    }
+    if (!shell) continue;
+    try {
+      const ws = JSON.parse(shell)?.workspace;
+      if (typeof ws === 'string' && ws.trim()) candidates.push(ws.trim());
+    } catch { /* a half-written shell.json: the default below */ }
   }
-  candidates.push(pathsFor(env.documents).join(env.documents, STUDIO_PRODUCT_FOLDER, STUDIO_DEFAULT_WORKSPACE));
+  for (const n of [STUDIO_PRODUCT_FOLDER, STUDIO_OLD_PRODUCT_FOLDER]) candidates.push(pathsFor(env.documents).join(env.documents, n, STUDIO_DEFAULT_WORKSPACE));
   const workspace = candidates.find(c => isStudioWorkspace(c, f));
-  return { installed, ...(installed ? { exe } : {}), ...(workspace ? { workspace } : {}) };
+  return { installed, ...(exe ? { exe } : {}), ...(workspace ? { workspace } : {}) };
+}
+
+/** RUKUS's program file in its per-user install folder: Rukus.exe with its runner beside it, else the older Rukus.Studio.exe */
+function installedExe(env: StudioEnv, f: FsLike): string | undefined {
+  if (!env.localAppData) return undefined;
+  const P = pathsFor(env.localAppData);
+  const now = P.join(env.localAppData, 'Programs', STUDIO_PRODUCT_FOLDER);
+  // RUKUS Classic is Programs\RUKUS\RUKUS.exe, the same path on Windows: the runner tells them apart
+  if (f.exists(P.join(now, STUDIO_EXE)) && f.exists(P.join(now, STUDIO_RUNNER))) return P.join(now, STUDIO_EXE);
+  const old = P.join(env.localAppData, 'Programs', STUDIO_OLD_PRODUCT_FOLDER, STUDIO_OLD_EXE);
+  return f.exists(old) ? old : undefined;
 }
 
 /** a folder holding Studio's workspace file */
@@ -201,30 +225,31 @@ export type RukusSource = 'studio' | 'rukus' | 'none';
 export interface RukusDetection {
   /** where the clusters come from */
   source: RukusSource;
-  /** RUKUS or RUKUS Studio is on this PC (the "not found" text goes) */
+  /** RUKUS or RUKUS Classic is on this PC (the "not found" text goes) */
   found: boolean;
-  /** what the side bar calls it */
-  label: 'RUKUS Studio' | 'RUKUS';
+  /** what the side bar calls it: RUKUS, or RUKUS Classic for the older program */
+  label: 'RUKUS' | 'RUKUS Classic';
   /** the Studio workspace folder read, when source is studio */
   studioWorkspace?: string;
 }
 
 /**
- * RUKUS Studio succeeds the RUKUS app, so its workspace wins when both are here.
+ * RUKUS succeeds RUKUS Classic, so its workspace wins when both are here ("studio" is RUKUS,
+ * "rukus" is Classic: the names this code had before RUKUS took its name back).
  * robotCode.rukus.dataFolder (`override`) is the user's word: a folder holding
- * rukus-workspace.json is read as a Studio workspace, any other folder as RUKUS's data root.
- * Studio installed with no workspace yet still counts as found (its view says to open one).
+ * rukus-workspace.json is read as a RUKUS workspace, any other folder as Classic's data root.
+ * RUKUS installed with no workspace yet still counts as found (its view says to open one).
  */
 export function detectRukus(o: { override?: string; overrideIsStudio?: boolean; studio: StudioLocation; rukusRootExists: boolean }): RukusDetection {
   const studioThere = o.studio.installed || !!o.studio.workspace;
   if (o.override) {
-    if (o.overrideIsStudio) return { source: 'studio', found: true, label: 'RUKUS Studio', studioWorkspace: o.override };
-    if (o.rukusRootExists) return { source: 'rukus', found: true, label: 'RUKUS' };
-    return { source: 'none', found: o.studio.installed, label: o.studio.installed ? 'RUKUS Studio' : 'RUKUS' };
+    if (o.overrideIsStudio) return { source: 'studio', found: true, label: 'RUKUS', studioWorkspace: o.override };
+    if (o.rukusRootExists) return { source: 'rukus', found: true, label: 'RUKUS Classic' };
+    return { source: 'none', found: o.studio.installed, label: 'RUKUS' };
   }
-  if (o.studio.workspace) return { source: 'studio', found: true, label: 'RUKUS Studio', studioWorkspace: o.studio.workspace };
-  if (o.rukusRootExists) return { source: 'rukus', found: true, label: 'RUKUS' };
-  return { source: 'none', found: studioThere, label: studioThere ? 'RUKUS Studio' : 'RUKUS' };
+  if (o.studio.workspace) return { source: 'studio', found: true, label: 'RUKUS', studioWorkspace: o.studio.workspace };
+  if (o.rukusRootExists) return { source: 'rukus', found: true, label: 'RUKUS Classic' };
+  return { source: 'none', found: studioThere, label: 'RUKUS' };
 }
 
 // ---------------------------------------------------------------------------------------

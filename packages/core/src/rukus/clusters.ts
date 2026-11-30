@@ -72,14 +72,14 @@ export class RukusClusters implements vscode.Disposable {
   }
 
   /**
-   * Where the clusters come from: RUKUS Studio's workspace (rukus-workspace.json) when Studio is
+   * Where the clusters come from: RUKUS's workspace (rukus-workspace.json) when RUKUS is
    * here - it succeeds RUKUS - else RUKUS's data folder (studio.ts, detectRukus).
    */
   source: RukusSource = 'none';
-  /** RUKUS or RUKUS Studio is on this PC */
+  /** RUKUS or RUKUS Classic is on this PC */
   found = false;
-  /** what the side bar calls it: "RUKUS Studio" or "RUKUS" */
-  label: 'RUKUS Studio' | 'RUKUS' = 'RUKUS';
+  /** what the side bar calls it: "RUKUS", or "RUKUS Classic" for the older program */
+  label: 'RUKUS' | 'RUKUS Classic' = 'RUKUS';
   /** a Studio cluster's folder in its workspace, by lower-case cluster name */
   private studioFolders = new Map<string, string>();
 
@@ -90,7 +90,7 @@ export class RukusClusters implements vscode.Disposable {
     try {
       const override = config<string>('rukus.dataFolder', '').trim();
       this.dataRoot = await this.locate();
-      const studio = override ? { installed: false } : locateStudio({ localAppData: process.env.LOCALAPPDATA, documents: path.join(os.homedir(), 'Documents'), studioHome: process.env.RUKUS_STUDIO_HOME });
+      const studio = override ? { installed: false } : locateStudio({ localAppData: process.env.LOCALAPPDATA, documents: path.join(os.homedir(), 'Documents'), studioHome: process.env.RUKUS_HOME || process.env.RUKUS_STUDIO_HOME });
       if (override) studio.installed = locateStudio({ localAppData: process.env.LOCALAPPDATA, documents: '' }).installed;
       const d = detectRukus({ override, overrideIsStudio: !!override && isStudioWorkspace(override), studio, rukusRootExists: realFs.exists(this.dataRoot.root) });
       this.source = d.source; this.found = d.found; this.label = d.label;
@@ -104,7 +104,7 @@ export class RukusClusters implements vscode.Disposable {
         this.backupsRoot = d.studioWorkspace;
         const text = realFs.readText(path.join(d.studioWorkspace, STUDIO_WORKSPACE_FILE));
         const ws = text === undefined ? undefined : parseStudioWorkspace(text, d.studioWorkspace);
-        if (!ws) throw new Error(`${path.join(d.studioWorkspace, STUDIO_WORKSPACE_FILE)} is not a RUKUS Studio workspace file this version reads`);
+        if (!ws) throw new Error(`${path.join(d.studioWorkspace, STUDIO_WORKSPACE_FILE)} is not a RUKUS workspace file this version reads`);
         const read = studioClusters(ws);
         this.clusters = read.clusters;
         this.studioFolders = read.folders;
@@ -122,7 +122,7 @@ export class RukusClusters implements vscode.Disposable {
     } catch (e: any) {
       this.available = false; this.clusters = []; this.lastError = e?.message ?? String(e);
     }
-    // robotCode.rukusAvailable: RUKUS Studio or RUKUS is on this PC (the one key views and menus use).
+    // robotCode.rukusAvailable: RUKUS or RUKUS Classic is on this PC (the one key views and menus use).
     // What writes RUKUS's own files (Send Cell) checks isStudio itself: Studio's workspace file is never written.
     void vscode.commands.executeCommand('setContext', 'robotCode.rukusAvailable', this.found);
     this.watch();
@@ -431,7 +431,7 @@ export class RukusClusters implements vscode.Disposable {
    */
   async exportCell(): Promise<void> {
     if (this.isStudio) {
-      vscode.window.showInformationMessage('RUKUS Studio reads this cell itself: in Studio, Clusters > Import, and pick this folder. Robot Code does not write into Studio\'s workspace file.');
+      vscode.window.showInformationMessage('RUKUS reads this cell itself: in RUKUS, Clusters > Import, and pick this folder. Robot Code does not write into RUKUS\'s workspace file.');
       return;
     }
     if (!this.available) { vscode.window.showInformationMessage('RUKUS was not found on this PC, so there is nowhere to send the cell yet. It is remembered: when RUKUS is installed, this extension offers to send it.'); if (this.s.containers.cells[0]) this.rememberPending(this.s.containers.cells[0].root); return; }
@@ -611,8 +611,8 @@ export function registerRukusClusters(ctx: vscode.ExtensionContext, s: Services)
   ctx.subscriptions.push(r, s.containers.onDidChange(() => tree.refresh()));
   if (viewDeclared(ctx, 'robotCode.rukusClusters')) {
     const view = watchViewVisibility(vscode.window.createTreeView('robotCode.rukusClusters', { treeDataProvider: tree, showCollapseAll: false }));
-    // the header names the source: "RUKUS Studio" when the clusters come from Studio's workspace
-    const title = () => { view.title = r.label === 'RUKUS Studio' ? 'RUKUS Studio' : 'RUKUS Clusters'; };
+    // the header names the source: "RUKUS Classic Clusters" when the clusters come from the older program's files
+    const title = () => { view.title = r.label === 'RUKUS Classic' ? 'RUKUS Classic Clusters' : 'RUKUS Clusters'; };
     ctx.subscriptions.push(view, r.onDidChange(title));
     title();
   }

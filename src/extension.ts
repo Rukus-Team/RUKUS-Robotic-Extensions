@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { FanucServices } from '@fanuc/services';
 import { registerBrand } from '@core/brand';
 import { registerLint } from '@core/lint/vscodeLint';
+import { registerFtpScripts } from '@core/ftpScriptCommands';
 import { registerFanucLint } from '@fanuc/lint';
 import { registerAbbLint } from '@abb/lint';
 import { registerAbbTools } from '@abb/tools';
@@ -66,6 +67,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   if (fanuc) registerFanucLint();
   if (abb) registerAbbLint();
   registerLint(ctx);
+  registerFtpScripts(ctx);
   if (fanuc) installFanucRegisterReaders();
   const s = new FanucServices();
   ctx.subscriptions.push(s, ktransDiagnostics);

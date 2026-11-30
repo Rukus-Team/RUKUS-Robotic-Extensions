@@ -128,7 +128,7 @@ export function run(check: Check): void {
   const editorCommands = fs.readFileSync(path.join(repo, 'packages', 'fanuc', 'src', 'live', 'editorCommands.ts'), 'utf8');
   check(/reg\('robotCode\.live\.sendFile'[\s\S]{0,400}executeCommand\('robotCode\.sync\.pushFile', target\)/.test(editorCommands), 'Send hands the file to Push: one upload path, one set of gates');
 
-  // ---- #6: the RUKUS hand-offs only when RUKUS (or RUKUS Studio) is found ----
+  // ---- #6: the RUKUS hand-offs only when RUKUS (or RUKUS Classic) is found ----
   for (const c of ['robotCode.rukus.monitor', 'robotCode.rukus.alarms', 'robotCode.rukus.backup']) {
     const m = menus['view/item/context'].filter(x => x.command === c);
     check(m.length > 0 && m.every(x => /robotCode\.rukusAvailable/.test(x.when ?? '')), `${c} hides when RUKUS is not found`);

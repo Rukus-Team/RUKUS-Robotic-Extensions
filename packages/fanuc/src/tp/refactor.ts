@@ -8,7 +8,7 @@
  * the editor can be meaningless once it lands somewhere else, and the only safe posture is
  * to check every way out of the selection and stop when one of them leaves.
  */
-import { parseTp, type TpProgram } from './parser';
+import { parseTp, type TpProgram, wholeBody } from './parser';
 
 export interface RefactorEdit { line: number; col: number; len: number; newText: string }
 /** whole-line replacement; `newText` of undefined deletes the line */
@@ -120,7 +120,7 @@ export function planExtract(text: string, startLine: number, endLine: number, ne
   // one loses its close.
   let depth = 0;
   for (const l of body) {
-    if (/^IF\b.*\bTHEN\s*$/.test(l.body) || /^FOR\b/.test(l.body)) depth++;
+    if (/^IF\b.*\bTHEN\s*$/.test(wholeBody(l)) || /^FOR\b/.test(l.body)) depth++;
     else if (/^(ENDIF|ENDFOR)\b/.test(l.body)) depth--;
     if (depth < 0) { blockers.push('The selection closes an IF or FOR block that starts before it.'); break; }
   }

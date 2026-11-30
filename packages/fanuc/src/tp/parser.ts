@@ -57,7 +57,28 @@ export interface TpLine {
    * that a missing ` ;` on the earlier lines is the format, not a mistake.
    */
   ext?: boolean;
+  /**
+   * A wrapped instruction read as one: this line's body and the bodies of the `:` lines under
+   * it, joined by a space. The controller wraps a long instruction (a long IF ( ... ) THEN) onto
+   * `:` lines, so its `THEN` may sit on the last of them. Only on the first line of a wrapped
+   * instruction; block structure is told from `full ?? body`.
+   */
+  full?: string;
 }
+
+/** Gives the first line of each wrapped instruction its whole text (`full`); motions and comments keep theirs. */
+function joinWrapped(lines: TpLine[]): void {
+  for (let i = 0; i < lines.length; i++) {
+    const head = lines[i];
+    if (head.kind !== 'instruction') continue;
+    const parts = [head.body];
+    for (let j = i + 1; j < lines.length && lines[j].kind === 'continuation' && lines[j].line === lines[j - 1].line + 1; j++) parts.push(lines[j].body);
+    if (parts.length > 1) head.full = parts.filter(p => p !== '').join(' ');
+  }
+}
+
+/** A line's whole instruction: with the `:` lines it is wrapped onto, when there are any. */
+export function wholeBody(l: Pick<TpLine, 'body' | 'full'>): string { return l.full ?? l.body; }
 
 export interface TpLabel { num: number; comment?: string; span: Span; line: number }
 export interface TpJump {
@@ -503,6 +524,7 @@ export function parseTp(text: string): TpProgram {
     prog.lines.push(tpLine);
   }
 
+  joinWrapped(prog.lines);
   return prog;
 }
 

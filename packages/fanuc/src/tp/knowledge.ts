@@ -11,6 +11,7 @@
  * Pure: no vscode import, so the unit tests read it.
  */
 import type { TpProgram } from './parser';
+import { wholeBody } from './parser';
 import { readSnippets, type Snippet } from '@core/snippets';
 import tpSnippets from '../../../../snippets/tp.json';
 
@@ -163,7 +164,7 @@ export function kindFindings(kind: ProgramKindId, prog: TpProgram): KnowledgeFin
     for (const l of body) {
       if (l.kind === 'motion' || l.kind === 'continuation') { out.push({ line: l.line, message: `A motion instruction - ${NOT_TAKEN}`, sourced: true }); continue; }
       if (l.kind !== 'instruction') continue;
-      const b = l.body;
+      const b = wholeBody(l);
       if (/^(LBL\[|JMP\s+LBL\[|RUN\s|SELECT\s|UALM\[|=|ELSE\s*,)/i.test(b)) continue;
       const iff = /^IF\b\s*(\(?)/i.exec(b);
       if (iff) {

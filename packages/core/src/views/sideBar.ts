@@ -3,7 +3,7 @@
  *
  *   Cell             every robot of the cell: FANUC robots and ABB controllers, a brand badge on each
  *   Backups          Programs · PC programs · Macros · Data · RAPID, one collapsible row each
- *   RUKUS Clusters   (or "RUKUS Studio") the clusters to open as the workspace
+ *   RUKUS Clusters   (or "RUKUS Classic Clusters") the clusters to open as the workspace
  *   Snapshot         the robot containers' last known state
  *
  * The brands add their trees here (addCellSection / addBackupSection) instead of making views of

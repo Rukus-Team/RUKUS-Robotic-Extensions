@@ -1,5 +1,33 @@
 # Changelog
 
+## 26.119.10 - 2026-11-30 - Wrapped IF, hover help for a listing's header, mget / mput scripts, RUKUS under its new names
+
+- **TP: hover help for the top of a listing.** Hovering `/PROG`, `/ATTR`, `/MN`, `/POS`, `/END` or a header attribute (`OWNER`, `COMMENT`, `PROTECT`, the `TCD:` task settings `STACK_SIZE`, `TASK_PRIORITY`, `TIME_SLICE`, `BUSY_LAMP_OFF`, `ABORT_REQUEST`, `PAUSE_REQUEST`, `DEFAULT_GROUP`, `CONTROL_CODE` ...) says what it is, and what this program's value means where that adds something (write-protected, which groups it moves, Ignore pause on, a priority above or below the default).
+
+### TP: a long IF wrapped onto a `:` line
+- A long `IF ( ... ) THEN` that the controller wrapped onto a `:` line (the `THEN` on the second line) is
+  read as one instruction. Its `ENDIF` was reported as "ENDIF without a matching IF ... THEN", folding did
+  not see the block, and the flow chart had no branch for it. An operator at the end of the first line of a
+  wrapped instruction (`... AND`) is no longer reported as a missing value.
+
+### Copy mget / mput scripts
+- **Copy mget Script / Copy mput Script** (Explorer > right-click, beside Copy Path; any files or folders, no robot
+  connection needed). Pick 12 programs, right-click > **Copy mput Script**, paste at the `ftp>` prompt and send them
+  off. The script is `binary`, `prompt` (no question per file), `lcd "<the files' folder>"`, then `mput` (or `mget`)
+  with every name, alphabetical, each once. A folder gives its own files (not its subfolders); files from two folders
+  give an `lcd` each. Long lists are split into lines Windows' `ftp` does not cut. A TP program is always its
+  readable `.LS`, never the compiled `.TP`: mget asks for `PICK.LS`, mput sends `PICK.LS` (a picked `.TP` with no `.LS`
+  beside it is left out, and the message names it). The script goes to the
+  clipboard; with a terminal open, its one `mget` / `mput` line is also typed there without Enter, to check and send
+  by hand. Nothing is sent to a robot by the extension. `test/ftpScript.test.ts`.
+
+### Changed
+- **RUKUS is found under its new names.** The desktop program is called RUKUS again (it was "RUKUS Studio" while
+  it was being written): `Programs\RUKUS\Rukus.exe`, its data in `%LOCALAPPDATA%\RUKUS`, the default workspace
+  `Documents\RUKUS\Workspace`, `RUKUS_HOME`. The clusters view finds these, and still finds a PC that has the
+  older "RUKUS Studio" names. The view is headed *RUKUS Clusters*; with only the older program's files on the
+  PC it is headed *RUKUS Classic Clusters*, and its messages say RUKUS Classic.
+
 ## 26.119.9 - 2026-11-20 - TP listing states, references and pull feedback
 
 ### TP listing states

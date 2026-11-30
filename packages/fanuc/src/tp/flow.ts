@@ -3,6 +3,7 @@
  * branches, FOR loops and terminators; edges carry the condition text. Pure TypeScript.
  */
 import type { TpProgram, TpLine } from './parser';
+import { wholeBody } from './parser';
 
 export type FlowNodeKind = 'entry' | 'label' | 'block' | 'branch' | 'loop' | 'end';
 export interface FlowLine { num: number; docLine: number; text: string; kind: 'motion' | 'call' | 'macro' | 'logic' | 'comment' }
@@ -99,7 +100,8 @@ export function buildFlow(prog: TpProgram): FlowGraph {
   function drainPending(n: FlowNode) { for (const p of pendingLines.splice(0)) addLine(n, p, 'logic'); }
 
   for (const l of body) {
-    const t = l.body;
+    // a wrapped instruction is read as one (a long IF's THEN is on its last `:` line)
+    const t = wholeBody(l);
     if (l.kind === 'comment') {
       const text = t.replace(/^--[a-z]{2}:?\s*/i, '').replace(/^!+\s*/, '').replace(/^[-*=_ ]+$/, '').trim();
       if (text && !/^[-*=_]{3,}/.test(text)) { if (!cur) { pendingComment = text; if (!nodes.length) leading.push(text); } else if (cur.lines.length < 40) addLine(cur, l, 'comment'); }

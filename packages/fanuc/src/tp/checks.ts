@@ -4,7 +4,7 @@
  * programs, its .va data, settings - comes in through TpCheckEnv; a check whose input is
  * missing simply does not run.
  */
-import { type TpProgram } from './parser';
+import { type TpProgram, wholeBody } from './parser';
 import { integerAxisValues } from './teach';
 import { COMMENT_WIDTH, commentOverrun } from './headers';
 import { extCommentColumns } from './extendedComment';
@@ -261,7 +261,8 @@ export function tpChecks(text: string, prog: TpProgram, env: TpCheckEnv = {}): L
     }
     // an operator with nothing after it: the controller will not load the program (ASBN-092)
     if (l.kind === 'instruction') {
-      const miss = missingOperand(l.body);
+      // a wrapped instruction ends on its last `:` line: an operator at the end of the first line is not a missing value
+      const miss = l.full === undefined ? missingOperand(l.body) : undefined;
       const start = miss ? l.raw.indexOf(l.body, l.bodyCol) : -1;
       if (miss && start >= 0) {
         const what = miss.op === '=' ? 'Nothing after "=" - the assignment has no value' : `Nothing after "${miss.op}" - a value is missing`;
@@ -269,7 +270,8 @@ export function tpChecks(text: string, prog: TpProgram, env: TpCheckEnv = {}): L
       }
     }
     if (l.kind === 'instruction') {
-      if (/^IF\b.*\bTHEN\s*$/.test(l.body) || /^FOR\b/.test(l.body)) blockStack.push({ kind: l.body.startsWith('IF') ? 'IF' : 'FOR', line: l.line });
+      // the whole instruction: a long IF's THEN is on the `:` line the controller wrapped it onto
+      if (/^IF\b.*\bTHEN\s*$/.test(wholeBody(l)) || /^FOR\b/.test(l.body)) blockStack.push({ kind: l.body.startsWith('IF') ? 'IF' : 'FOR', line: l.line });
       else if (/^ENDIF\b/.test(l.body)) { const t = blockStack.pop(); if (!t || t.kind !== 'IF') { add(lineRange(l.line), t ? `ENDIF closes a FOR opened on line ${t.line + 1}; expected ENDFOR.` : 'ENDIF without a matching IF ... THEN.', 'error', CODES.block); if (t) blockStack.push(t); } }
       else if (/^ENDFOR\b/.test(l.body)) { const t = blockStack.pop(); if (!t || t.kind !== 'FOR') { add(lineRange(l.line), t ? `ENDFOR closes an IF opened on line ${t.line + 1}; expected ENDIF.` : 'ENDFOR without a matching FOR.', 'error', CODES.block); if (t) blockStack.push(t); } }
       else if (/^ELSE\s*$/.test(l.body)) { const t = blockStack[blockStack.length - 1]; if (!t || t.kind !== 'IF') add(lineRange(l.line), 'ELSE outside of an IF ... THEN block.', 'error', CODES.block); }

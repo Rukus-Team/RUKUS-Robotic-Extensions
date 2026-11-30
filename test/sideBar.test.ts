@@ -1,9 +1,9 @@
 /**
  * VSC button test 2026-11-07, batch C (the side bar):
- *   1   RUKUS Studio is found (its workspace, its exe) and its clusters read like RUKUS's
+ *   1   RUKUS is found (its workspace, its exe; under its working name "RUKUS Studio" too) and its clusters read like RUKUS Classic's
  *   3   Studio's replaced\<time> safety copies and other non-backup folders are not backups
  *   2/8/17/22  nine stacked views folded into Cell (FANUC + ABB) and Backups (one row per kind)
- * Synthetic: nothing here needs RUKUS Studio, a backup or a controller. Wired in by test/run.ts.
+ * Synthetic: nothing here needs RUKUS, a backup or a controller. Wired in by test/run.ts.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -37,16 +37,29 @@ const WORKSPACE = JSON.stringify({
 export function runDetection(check: Check): void {
   const local = 'C:\\Users\\sam\\AppData\\Local';
   const docs = 'C:\\Users\\sam\\Documents';
-  const exe = path.win32.join(local, 'Programs', 'RUKUS Studio', 'Rukus.Studio.exe');
-  const defWs = path.win32.join(docs, 'RUKUS Studio', 'Workspace');
-  const shell = path.win32.join(local, 'RUKUS Studio', 'shell.json');
+  const exe = path.win32.join(local, 'Programs', 'RUKUS', 'Rukus.exe');
+  const runner = path.win32.join(local, 'Programs', 'RUKUS', 'Rukus-Run.exe');
+  const defWs = path.win32.join(docs, 'RUKUS', 'Workspace');
+  const shell = path.win32.join(local, 'RUKUS', 'shell.json');
+  // the names RUKUS had under its working name (before 2026-11-18): still found
+  const oldExe = path.win32.join(local, 'Programs', 'RUKUS Studio', 'Rukus.Studio.exe');
+  const oldWs = path.win32.join(docs, 'RUKUS Studio', 'Workspace');
+  const oldShell = path.win32.join(local, 'RUKUS Studio', 'shell.json');
 
-  // ---- where Studio is ----
-  check(!locateStudio({ localAppData: local, documents: docs }, mem({})).installed, 'nothing on the PC: Studio not installed');
-  const onlyExe = locateStudio({ localAppData: local, documents: docs }, mem({ [exe]: '' }));
+  // ---- where RUKUS is ----
+  check(!locateStudio({ localAppData: local, documents: docs }, mem({})).installed, 'nothing on the PC: RUKUS not installed');
+  const onlyExe = locateStudio({ localAppData: local, documents: docs }, mem({ [exe]: '', [runner]: '' }));
   check(onlyExe.installed && onlyExe.exe === exe && !onlyExe.workspace, 'the exe alone: installed, no workspace');
-  const dflt = locateStudio({ localAppData: local, documents: docs }, mem({ [exe]: '', [path.win32.join(defWs, STUDIO_WORKSPACE_FILE)]: '{}' }));
-  check(dflt.workspace === defWs, `the default workspace Documents\\RUKUS Studio\\Workspace (${dflt.workspace})`);
+  const classic = locateStudio({ localAppData: local, documents: docs }, mem({ [exe]: '', [path.win32.join(local, 'Programs', 'RUKUS', 'RUKUS.Scheduler.exe')]: '' }));
+  check(!classic.installed, 'Programs\\RUKUS\\RUKUS.exe without Rukus-Run.exe is RUKUS Classic, not RUKUS');
+  const wasStudio = locateStudio({ localAppData: local, documents: docs }, mem({ [oldExe]: '', [path.win32.join(oldWs, STUDIO_WORKSPACE_FILE)]: '{}' }));
+  check(wasStudio.installed && wasStudio.exe === oldExe && wasStudio.workspace === oldWs, 'a PC with the working name still: Rukus.Studio.exe and Documents\\RUKUS Studio\\Workspace are found');
+  const oldLast = locateStudio({ localAppData: local, documents: docs }, mem({ [oldShell]: JSON.stringify({ workspace: 'D:\\Old' }), [path.win32.join('D:\\Old', STUDIO_WORKSPACE_FILE)]: '{}' }));
+  check(oldLast.workspace === 'D:\\Old', 'the last workspace in the older data folder (RUKUS Studio\\shell.json) is read');
+  const newFirst = locateStudio({ localAppData: local, documents: docs }, mem({ [path.win32.join(defWs, STUDIO_WORKSPACE_FILE)]: '{}', [path.win32.join(oldWs, STUDIO_WORKSPACE_FILE)]: '{}' }));
+  check(newFirst.workspace === defWs, 'both default workspaces there: Documents\\RUKUS\\Workspace comes first');
+  const dflt = locateStudio({ localAppData: local, documents: docs }, mem({ [exe]: '', [runner]: '', [path.win32.join(defWs, STUDIO_WORKSPACE_FILE)]: '{}' }));
+  check(dflt.workspace === defWs, `the default workspace Documents\\RUKUS\\Workspace (${dflt.workspace})`);
   const other = 'D:\\Cells\\Plant';
   const fromShell = locateStudio({ localAppData: local, documents: docs }, mem({
     [shell]: JSON.stringify({ workspace: other }), [path.win32.join(other, STUDIO_WORKSPACE_FILE)]: '{}', [path.win32.join(defWs, STUDIO_WORKSPACE_FILE)]: '{}',
@@ -58,19 +71,19 @@ export function runDetection(check: Check): void {
   check(broken.workspace === defWs, 'a half-written shell.json is not fatal');
   const home = 'E:\\Studio';
   const portable = locateStudio({ localAppData: local, documents: docs, studioHome: home }, mem({ [path.win32.join(home, 'shell.json')]: JSON.stringify({ workspace: other }), [path.win32.join(other, STUDIO_WORKSPACE_FILE)]: '{}' }));
-  check(portable.workspace === other, 'RUKUS_STUDIO_HOME is where shell.json is read');
+  check(portable.workspace === other, 'RUKUS_HOME is where shell.json is read');
 
   // ---- which of the two is read ----
   const none = { installed: false };
   check(detectRukus({ studio: none, rukusRootExists: false }).found === false, 'neither: not found (the welcome text says so)');
   const old = detectRukus({ studio: none, rukusRootExists: true });
-  check(old.source === 'rukus' && old.label === 'RUKUS', 'RUKUS alone: RUKUS');
+  check(old.source === 'rukus' && old.label === 'RUKUS Classic', 'RUKUS Classic alone: RUKUS Classic');
   const both = detectRukus({ studio: { installed: true, workspace: defWs }, rukusRootExists: true });
-  check(both.source === 'studio' && both.label === 'RUKUS Studio' && both.studioWorkspace === defWs, 'both on the PC: Studio wins (it succeeds RUKUS)');
+  check(both.source === 'studio' && both.label === 'RUKUS' && both.studioWorkspace === defWs, 'both on the PC: RUKUS wins (it succeeds RUKUS Classic)');
   const noWs = detectRukus({ studio: { installed: true }, rukusRootExists: false });
-  check(noWs.found && noWs.source === 'none' && noWs.label === 'RUKUS Studio', 'Studio installed, no workspace yet: found, labelled RUKUS Studio, nothing to read');
+  check(noWs.found && noWs.source === 'none' && noWs.label === 'RUKUS', 'RUKUS installed, no workspace yet: found, labelled RUKUS, nothing to read');
   const noWsOld = detectRukus({ studio: { installed: true }, rukusRootExists: true });
-  check(noWsOld.source === 'rukus', 'Studio installed without a workspace, RUKUS with data: RUKUS is read');
+  check(noWsOld.source === 'rukus' && noWsOld.label === 'RUKUS Classic', 'RUKUS installed without a workspace, RUKUS Classic with data: Classic is read');
   const ov = detectRukus({ override: other, overrideIsStudio: true, studio: none, rukusRootExists: false });
   check(ov.source === 'studio' && ov.studioWorkspace === other, 'robotCode.rukus.dataFolder at a Studio workspace folder reads it');
   const ovOld = detectRukus({ override: 'D:\\RUKUS', studio: { installed: true, workspace: defWs }, rukusRootExists: true });
@@ -115,7 +128,7 @@ export function runFolderFilter(check: Check): void {
   check(!isNonBackupFolder(path.win32.join(root, 'Cell 1', 'replaced'), mem({})), 'outside a Studio workspace a folder called replaced is the user\'s own');
   check(!isNonBackupFolder('D:\\Plant\\reports\\R1_backup', mem({})), 'a user\'s "reports" folder elsewhere is left alone');
   check(isNonBackupFolder('D:\\Plant\\Backups\\Cell\\.incoming\\R1', mem({})) && isNonBackupFolder(path.win32.join(robot, '.incoming-2026-11-07_10-00'), f), 'a download in progress (.incoming, .incoming-<name>) is never a backup');
-  check(isNonBackupFolder('C:\\Users\\sam\\AppData\\Local\\RUKUS Studio\\edit-on-robot\\bc0de4f1f39d', mem({})), 'Studio\'s edit-on-robot copies are never a backup');
+  check(isNonBackupFolder('C:\\Users\\sam\\AppData\\Local\\RUKUS\\edit-on-robot\\bc0de4f1f39d', mem({})), 'RUKUS\'s edit-on-robot copies are never a backup');
   check(isNeverBackupName('.INCOMING') && !isNeverBackupName('incoming'), 'only the dot names count');
   // the workspace file must be ABOVE the folder: a robot called "replaced" at the top level is a robot
   check(!isNonBackupFolder(path.win32.join(root, 'replaced'), mem({ [path.win32.join(root, 'replaced', STUDIO_WORKSPACE_FILE)]: '{}' })), 'a workspace folder named like one is not hidden');
@@ -233,5 +246,5 @@ export function runManifest(check: Check, repo: string): void {
   const src = ['packages/fanuc/src/views/trees.ts', 'packages/abb/src/views/rapidTree.ts'].map(f => fs.readFileSync(path.join(repo, f), 'utf8')).join('\n');
   for (const g of groups) check(src.includes(`id: '${g}'`), `the Backups row "${g}" a menu names is a section the code adds`);
   check((manifest.contributes.viewsWelcome as Array<{ view: string; when?: string }>).some(w => w.view === 'robotCode.rukusClusters' && w.when === '!robotCode.rukusAvailable'),
-    'the "not found" text hides when RUKUS or RUKUS Studio is found (robotCode.rukusAvailable)');
+    'the "not found" text hides when RUKUS or RUKUS Classic is found (robotCode.rukusAvailable)');
 }
