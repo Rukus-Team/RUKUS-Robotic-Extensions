@@ -1,5 +1,10 @@
 # Changelog
 
+## 26.119.11 - 2026-11-30 - New icon
+
+### Changed
+- **New icon.** The extension's icon is the R in brackets.
+
 ## 26.119.10 - 2026-11-30 - Wrapped IF, hover help for a listing's header, mget / mput scripts, RUKUS under its new names
 
 - **TP: hover help for the top of a listing.** Hovering `/PROG`, `/ATTR`, `/MN`, `/POS`, `/END` or a header attribute (`OWNER`, `COMMENT`, `PROTECT`, the `TCD:` task settings `STACK_SIZE`, `TASK_PRIORITY`, `TIME_SLICE`, `BUSY_LAMP_OFF`, `ABORT_REQUEST`, `PAUSE_REQUEST`, `DEFAULT_GROUP`, `CONTROL_CODE` ...) says what it is, and what this program's value means where that adds something (write-protected, which groups it moves, Ignore pause on, a priority above or below the default).

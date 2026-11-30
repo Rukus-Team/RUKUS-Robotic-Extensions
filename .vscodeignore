@@ -26,3 +26,4 @@ public/**
 eslint.config.mjs
 .nvmrc
 snippets/**
+studio/**

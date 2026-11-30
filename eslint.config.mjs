@@ -7,7 +7,8 @@ import tseslint from 'typescript-eslint';
 
 /** rules already at zero findings: these fail the build */
 const ENFORCED = {
-  '@typescript-eslint/no-floating-promises': 'error',
+  // node:test's test() returns a promise the runner itself waits on
+  '@typescript-eslint/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }],
   // a described @ts-ignore is allowed only where an untyped .mjs test helper is imported
   '@typescript-eslint/ban-ts-comment': ['error', { 'ts-ignore': 'allow-with-description' }],
   '@typescript-eslint/switch-exhaustiveness-check': ['warn', { considerDefaultExhaustiveForUnions: true }],
