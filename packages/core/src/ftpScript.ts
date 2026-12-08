@@ -75,3 +75,15 @@ export function buildScript(direction: FtpDirection, files: readonly PickedFile[
   }
   return { text: lines.join('\r\n') + '\r\n', commands: commands.length, lastCommand: commands[commands.length - 1] ?? '', files: count, leftOut };
 }
+
+/**
+ * What to type to reach a robot by FTP from a terminal opened in its folder (Open In Terminal; Sam 2026-12-08, as
+ * RUKUS D-208): `ftp host`, or for an FTP port of its own (a virtual robot) `ftp` then `open host port`, which is two
+ * steps, so `typed` is undefined and only `said` tells it. Undefined without a host.
+ */
+export function ftpCommandFor(host: string | undefined, port?: number): { said: string; typed?: string } | undefined {
+  const h = host?.trim();
+  if (!h || /\s/.test(h)) return undefined;
+  if (port && port !== 21) return { said: `ftp, then open ${h} ${port}` };
+  return { said: `ftp ${h}`, typed: `ftp ${h}` };
+}

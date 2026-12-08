@@ -184,6 +184,16 @@ Kept in full because what each one **refuses** to do is the part worth not re-de
       **Find all references** link; the same command is available as usual (Shift+F12 / right-click).
       `robotCode.tp.references.includeSnapshot` adds every `.ls` in the linked robot's snapshot.
       The default stays the existing folder-wide working search; CodeLens stays on labels only.
+- [x] **Edit Line, Change Speed, Open In Terminal** (26.119.15, as RUKUS D-208/D-209/D-210) -
+      right-click a TP motion line, **RUKUS > For This Line... > Edit Line...**: a form beside the
+      program for the motion type, P/PR and number, comment, speed and unit, FINE/CNT/CR and the
+      options, with the line as it will be written; a P[n]'s values from `/POS` change in the file
+      (one undo step). A PR[n]'s values come from `posreg.va` and are always greyed out: the
+      extension writes no position registers (Sam: "Greyed, read-only"). **Change Speed on
+      Selected Lines...** sets one speed on the picked motion lines, each keeping its unit unless one
+      is typed; a line it does not fit is left and counted. Explorer right-click on a folder,
+      **Open In Terminal With FTP**: a terminal in that folder with the robot's `ftp` command typed,
+      not sent.
 - [ ] Container-first migration (cells/clusters by directory; retire `robotCode.robots` /
       `data.backupFolders`) - follow-up.
 - [ ] Full RUKUS cluster -> robot cell import - follow-up.

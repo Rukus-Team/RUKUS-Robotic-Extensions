@@ -3,6 +3,8 @@ import { FanucServices } from '@fanuc/services';
 import { registerBrand } from '@core/brand';
 import { registerLint } from '@core/lint/vscodeLint';
 import { registerFtpScripts } from '@core/ftpScriptCommands';
+import { registerOpenTerminal } from '@core/openTerminal';
+import { RobotManager } from '@core/live/robotManager';
 import { registerFanucLint } from '@fanuc/lint';
 import { registerAbbLint } from '@abb/lint';
 import { registerAbbTools } from '@abb/tools';
@@ -71,6 +73,15 @@ export function activate(ctx: vscode.ExtensionContext) {
   if (fanuc) installFanucRegisterReaders();
   const s = new FanucServices();
   ctx.subscriptions.push(s, ktransDiagnostics);
+  // Open In Terminal With FTP: the robot a folder belongs to, and its address from cell.json or the robot profiles
+  registerOpenTerminal(ctx, folder => {
+    const marker = s.containers.markerOf(folder);
+    if (!marker) return undefined;
+    const key = (marker.controller ?? marker.name).toLowerCase();
+    const def = Object.entries(s.containers.controllerDefs()).find(([n]) => n.toLowerCase() === key)?.[1];
+    const profile = RobotManager.readProfiles().find(p => p.name.toLowerCase() === key);
+    return { name: marker.name, host: def?.host ?? profile?.host, ftpPort: def?.ftpPort ?? profile?.ftpPort };
+  });
   // A promise of ours that rejects with nobody listening would otherwise leave no trace in our
   // log. The host is shared with other extensions, so only failures from our own code are kept.
   const onUnhandled = (reason: unknown) => { if (isOwnFailure(reason, ctx.extensionPath)) s.output.appendLine(`[RUKUS] unhandled rejection: ${errorDetail(reason)}`); };

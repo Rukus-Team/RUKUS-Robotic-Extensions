@@ -1,5 +1,31 @@
 # Changelog
 
+## 26.119.15 - 2026-12-08 - TP: Edit Line, Change Speed; folders: Open In Terminal
+
+### Edit Line (as RUKUS's Edit Line)
+- Right-click a TP motion line, **RUKUS > For This Line... > Edit Line...**: a form opens beside the program with
+  the line as it will be written at the top, then the motion type (J, L, C, A), P or PR and its number, the comment,
+  the speed and its unit (only the units that fit the motion type), FINE / CNT / CR, and the options as switches
+  (ACC, Offset, Tool_Offset, Wjnt, INC, PTH, Skip) and as text. **Apply To Line** writes it in the controller's
+  layout as one undo step; a problem (a % on an L move, CNT 150) is said in the form and nothing is changed.
+- A P[n]'s values (group 1 of the program's `/POS`) can be changed in the same form; only the values you change
+  are written.
+- A PR[n]'s values are read from the controller data (`posreg.va`) and are **greyed out** with a note: this
+  extension does not write position registers. Change them on the pendant, or in RUKUS with its companion
+  installed.
+
+### Change Speed on Selected Lines
+- Pick lines, right-click, **RUKUS > For This Line... > Change Speed on Selected Lines...** (or **RUKUS >
+  FANUC TP**): type one speed. A number keeps each line's unit (40 on a J line is 40%, on an L line 40mm/sec);
+  type a unit to change it (500mm/sec, 50%, 0.5sec), or R[5] to take the speed from a register. A line the speed
+  does not fit is left as it is and counted in a warning.
+- **Scale Speeds** stays in **RUKUS > FANUC TP** (it left the For This Line list to keep it to ten entries).
+
+### Open In Terminal With FTP
+- Right-click a folder in the Explorer, **Open In Terminal With FTP**: a terminal in that folder, named after the
+  folder's robot, with `ftp <address>` typed for you and not sent (press Enter to connect). A folder with no
+  robot opens a plain terminal.
+
 ## 26.119.14 - 2026-11-30 - TP right-click: the line's commands first
 
 ### "For This Line..." is the first entry of the RUKUS menu

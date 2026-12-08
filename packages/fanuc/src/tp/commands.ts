@@ -23,6 +23,8 @@ import { tpMenuPlace, tpCommandsHere } from './menuContext';
 import { comparePositions } from '@fanuc/tools/positionDiffCommand';
 import { callSitesOf } from './providers';
 import { commandRegistrar } from '@core/commandBoundary';
+import { parseTypedSpeed, planSetSpeed } from './motionLine';
+import { openEditLine } from './editLineForm';
 
 export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucServices) {
   const auto = new AutoRenumber(s);
@@ -295,6 +297,37 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
         b.replace(spanToRange(sp.span), `${v}${sp.unit}`);
       }
     });
+  });
+
+  // Edit Line (Sam 2026-12-08, as RUKUS D-209): the cursor's motion line in one form; a PR's values greyed out (D-210)
+  reg('robotCode.tp.editLine', () => {
+    const ed = tpEditor(); if (!ed) return;
+    openEditLine(s, ed, ed.selection.active.line);
+  });
+
+  // Change Speed (Sam 2026-12-08, as RUKUS D-208): one speed on the motion lines picked (or the cursor's line); a
+  // number keeps each line's unit, a unit typed replaces it, R[n] / AR[n] take it from a register; a line the speed
+  // does not fit (% on an L line) is left as it is and counted
+  reg('robotCode.tp.changeSpeed', async () => {
+    const ed = tpEditor(); if (!ed) return;
+    const lines = selectedLines(ed);
+    const [start, end] = [lines[0] ?? ed.selection.active.line, lines[lines.length - 1] ?? ed.selection.active.line];
+    const prog = s.tp.get(ed.document);
+    const first = prog.lines.find(l => l.line >= start && l.line <= end && l.motion?.speed)?.motion?.speed;
+    if (!first) { vscode.window.showInformationMessage('Select motion lines with a speed first (or put the cursor on one).'); return; }
+    const typed = await vscode.window.showInputBox({
+      title: `Change Speed (lines ${start + 1}-${end + 1})`,
+      prompt: 'A number keeps each line\'s unit (40 on a J line is 40%); add a unit to change it: 500mm/sec, 50%, 0.5sec. R[5] takes the speed from a register.',
+      value: first.value + first.unit,
+      validateInput: v => (parseTypedSpeed(v) ? undefined : 'A number, R[n] or AR[n], with or without a unit (mm/sec, cm/min, inch/min, deg/sec, %, sec, msec).'),
+    });
+    const speed = typed === undefined ? undefined : parseTypedSpeed(typed);
+    if (!speed) return;
+    const plan = planSetSpeed(prog, start, end, speed);
+    if (plan.edits.length) await ed.edit(b => { for (const e of plan.edits) b.replace(new vscode.Range(e.line, e.col, e.line, e.col + e.len), e.newText); });
+    const kept = plan.skipped ? ` ${plan.skipped} line(s) left as they were: ${speed.value}${speed.unit ?? ''} does not fit their motion (% is for J, mm/sec and the like for L, C and A).` : '';
+    const said = `Speed set on ${plan.edits.length} line(s).${kept}`;
+    if (plan.skipped) void vscode.window.showWarningMessage(said); else void vscode.window.setStatusBarMessage(said, 4000);
   });
 
   reg('robotCode.tp.setTermination', async () => {

@@ -2,7 +2,7 @@
   "name": "robot-code",
   "displayName": "RUKUS Robotic Extensions — FANUC & ABB (Beta)",
   "description": "BETA - in active development, not yet proven on a live cell. One extension for FANUC and ABB robots: FANUC TP (.ls) and KAREL (.kl), ABB RAPID (.mod/.sys/.prg) with hover docs, go-to-definition, diagnostics, linting, flowcharts and call graphs; controller backups and live controllers (FANUC over HTTP/FTP, ABB IRC5 and OmniCore over Robot Web Services) with registers, RAPID data, I/O, alarms and positions; ktrans integration and the RUKUS desktop app.",
-  "version": "26.119.14",
+  "version": "26.119.15",
   "publisher": "rukus-team",
   "license": "MIT",
   "repository": {
@@ -719,6 +719,16 @@
         "category": "FANUC TP"
       },
       {
+        "command": "robotCode.tp.editLine",
+        "title": "Edit Line…",
+        "category": "FANUC TP"
+      },
+      {
+        "command": "robotCode.tp.changeSpeed",
+        "title": "Change Speed on Selected Lines…",
+        "category": "FANUC TP"
+      },
+      {
         "command": "robotCode.tp.scaleSpeeds",
         "title": "Scale Motion Speeds on Selected Lines…",
         "category": "FANUC TP"
@@ -760,6 +770,11 @@
         "title": "Lint Folder…",
         "category": "RUKUS",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "robotCode.ftp.openTerminal",
+        "title": "Open In Terminal With FTP",
+        "category": "RUKUS"
       },
       {
         "command": "robotCode.ftp.mgetScript",
@@ -2178,7 +2193,17 @@
           "group": "a@3"
         },
         {
+          "command": "robotCode.tp.editLine",
+          "when": "!editorReadonly",
+          "group": "b@0"
+        },
+        {
           "command": "robotCode.tp.convertMotion",
+          "when": "!editorReadonly",
+          "group": "b@1"
+        },
+        {
+          "command": "robotCode.tp.changeSpeed",
           "when": "!editorReadonly",
           "group": "b@1"
         },
@@ -3250,6 +3275,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "command": "robotCode.ftp.openTerminal",
+          "when": "resourceScheme == file",
+          "group": "6_copypath@7"
+        },
         {
           "command": "robotCode.ftp.mgetScript",
           "when": "resourceScheme == file",
