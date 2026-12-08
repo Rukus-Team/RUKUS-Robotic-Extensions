@@ -720,7 +720,7 @@
       },
       {
         "command": "robotCode.tp.editLine",
-        "title": "Edit Line…",
+        "title": "Edit Motion…",
         "category": "FANUC TP"
       },
       {

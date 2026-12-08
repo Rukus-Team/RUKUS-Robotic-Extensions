@@ -20,7 +20,7 @@ export function openEditLine(s: FanucServices, ed: vscode.TextEditor, docLine: n
   const doc = ed.document;
   const original = parseMotionLine(doc.lineAt(docLine).text);
   if (!original) {
-    void vscode.window.showInformationMessage(`Edit Line takes a one-line move (J, L, C or A with P[n] or PR[n], a speed and a termination); line ${docLine + 1} is not one.`);
+    void vscode.window.showInformationMessage(`Edit Motion takes a one-line move (J, L, C or A with P[n] or PR[n], a speed and a termination); line ${docLine + 1} is not one.`);
     return;
   }
   const file = path.basename(doc.fileName);
@@ -29,12 +29,12 @@ export function openEditLine(s: FanucServices, ed: vscode.TextEditor, docLine: n
   const version = doc.version;
   const number = original.lead.trim().replace(/:$/, '');
   panel?.dispose();
-  panel = vscode.window.createWebviewPanel('robotCode.editLine', `Edit Line ${number} · ${file}`, vscode.ViewColumn.Beside, { enableScripts: true, localResourceRoots: [] });
+  panel = vscode.window.createWebviewPanel('robotCode.editLine', `Edit Motion, Line ${number} · ${file}`, vscode.ViewColumn.Beside, { enableScripts: true, localResourceRoots: [] });
   const page = panel;
   page.onDidDispose(() => { if (panel === page) panel = undefined; });
   page.webview.onDidReceiveMessage(async (m: unknown) => {
     const msg = (m ?? {}) as Record<string, unknown>;
-    if (msg.type === 'ready') await page.webview.postMessage({ type: 'init', line: original, values, options: KNOWN_OPTIONS, title: `Edit Line ${number} · ${file}` });
+    if (msg.type === 'ready') await page.webview.postMessage({ type: 'init', line: original, values, options: KNOWN_OPTIONS, title: `Edit Motion, Line ${number} · ${file}` });
     else if (msg.type === 'preview') await page.webview.postMessage(preview(lineFrom(original, msg.line)));
     else if (msg.type === 'cancel') page.dispose();
     else if (msg.type === 'apply') await apply(page, doc, { docLine, version, original, values }, msg);
@@ -68,7 +68,7 @@ interface Opened { docLine: number; version: number; original: MotionLine; value
 /** Apply: checked, then the edits as one undo step; the page closes, or says what is wrong and stays. */
 async function apply(page: vscode.WebviewPanel, doc: vscode.TextDocument, at: Opened, msg: Record<string, unknown>): Promise<void> {
   const say = (text: string) => page.webview.postMessage({ type: 'problem', text });
-  if (doc.isClosed || doc.version !== at.version) { await say('The file changed since Edit Line opened, so nothing was changed. Close this and open Edit Line again.'); return; }
+  if (doc.isClosed || doc.version !== at.version) { await say('The file changed since Edit Motion opened, so nothing was changed. Close this and open Edit Motion again.'); return; }
   const typed = Array.isArray(msg.values) ? msg.values.slice(0, 40).map(v => (typeof v === 'string' ? v.slice(0, 40) : '')) : [];
   const plan = planEditLine(doc.getText(), at.docLine, at.original, lineFrom(at.original, msg.line), at.values, typed);
   if ('problem' in plan) { await say(plan.problem); return; }

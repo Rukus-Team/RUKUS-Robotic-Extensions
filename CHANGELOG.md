@@ -1,9 +1,9 @@
 # Changelog
 
-## 26.119.15 - 2026-12-08 - TP: Edit Line, Change Speed; folders: Open In Terminal
+## 26.119.15 - 2026-12-08 - TP: Edit Motion, Change Speed; folders: Open In Terminal
 
-### Edit Line (as RUKUS's Edit Line)
-- Right-click a TP motion line, **RUKUS > For This Line... > Edit Line...**: a form opens beside the program with
+### Edit Motion (as RUKUS's Edit Motion)
+- Right-click a TP motion line, **RUKUS > For This Line... > Edit Motion...**: a form opens beside the program with
   the line as it will be written at the top, then the motion type (J, L, C, A), P or PR and its number, the comment,
   the speed and its unit (only the units that fit the motion type), FINE / CNT / CR, and the options as switches
   (ACC, Offset, Tool_Offset, Wjnt, INC, PTH, Skip) and as text. **Apply To Line** writes it in the controller's
@@ -20,6 +20,8 @@
   type a unit to change it (500mm/sec, 50%, 0.5sec), or R[5] to take the speed from a register. A line the speed
   does not fit is left as it is and counted in a warning.
 - **Scale Speeds** stays in **RUKUS > FANUC TP** (it left the For This Line list to keep it to ten entries).
+- Edit Motion holds J <-> L and the termination, so **For This Line...** on a motion line no longer lists **Convert
+  Motion** or **Set Termination**; both are still in **RUKUS > FANUC TP**. The teach entries stay.
 
 ### Open In Terminal With FTP
 - Right-click a folder in the Explorer, **Open In Terminal With FTP**: a terminal in that folder, named after the

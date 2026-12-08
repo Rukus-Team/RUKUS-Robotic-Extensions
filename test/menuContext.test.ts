@@ -2,7 +2,7 @@
  * The TP right-click menu knows where the cursor is (packages/fanuc/src/tp/menuContext.ts; Sam 2026-11-30: a J or L
  * line gave the same thirty commands as anywhere): the place the cursor is on, what "For This Line..." offers
  * there, and the menus in package.json (that entry first in RUKUS, every command in FANUC TP). Wired in by test/run.ts: `run(check)`.
- * 2026-12-08: a motion line offers Edit Line and Change Speed (Sam, as RUKUS D-208/D-209).
+ * 2026-12-08: a motion line offers Edit Motion (no J <-> L or termination beside it, RUKUS D-211) and Change Speed (Sam, as RUKUS D-208/D-209).
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -68,7 +68,8 @@ export function run(check: (cond: unknown, msg: string) => void): void {
     check(shown.includes('showFlow'), `here: the flowchart is offered at ${place}`);
   }
   const motion = tpCommandsHere('motion', false);
-  check(['editLine', 'teachPosition', 'recordPosition', 'convertMotion', 'changeSpeed', 'setTermination', 'offsetPositions'].every(c => motion.includes(c)), `here: a motion line offers its position and motion commands (${motion.join(', ')})`);
+  check(['editLine', 'teachPosition', 'recordPosition', 'changeSpeed', 'offsetPositions'].every(c => motion.includes(c)), `here: a motion line offers its position and motion commands (${motion.join(', ')})`);
+  check(!motion.includes('convertMotion') && !motion.includes('setTermination'), 'here: Edit Motion holds J <-> L and the termination, so a motion line does not list them (RUKUS D-211)');
   check(!motion.some(c => ['mirrorPositions', 'renumberLabels', 'inlineProgram', 'remapRegister', 'insertHeader', 'cleanupPositions'].includes(c)), 'here: a motion line does not offer what belongs elsewhere');
   check(motion.length <= 10, `here: a motion line's list is short (${motion.length})`);
   check(tpCommandsHere('pos', false).includes('mirrorPositions') && !tpCommandsHere('pos', true).includes('toggleRemark'), 'here: /POS offers the position tools, not line tools');

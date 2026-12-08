@@ -20,8 +20,9 @@ export type TpMenuPlace = 'motion' | 'pos' | 'data' | 'call' | 'label' | 'line' 
 
 /** The commands that fit each place, in menu order (ids without the `robotCode.tp.` prefix). */
 export const TP_HERE: Readonly<Record<TpMenuPlace, readonly string[]>> = {
-  // Edit Line first, Change Speed in place of Scale Speeds (Sam 2026-12-08; Scale stays in FANUC TP): the list stays short
-  motion: ['editLine', 'teachPosition', 'recordPosition', 'teachFromPosReg', 'convertMotion', 'changeSpeed', 'setTermination', 'offsetPositions'],
+  // Edit Motion first; it holds J <-> L and the termination, so those are left to FANUC TP (Sam 2026-12-08, as RUKUS D-211:
+  // "it lets you do the speeds and all the other stuff all at once"); the teach entries stay; Change Speed is for picked lines
+  motion: ['editLine', 'teachPosition', 'recordPosition', 'teachFromPosReg', 'changeSpeed', 'offsetPositions'],
   pos: ['teachFromPosReg', 'offsetPositions', 'setAxisValues', 'convertFrame', 'mirrorPositions', 'relabelFrames', 'cleanupPositions', 'comparePositions'],
   data: ['remapRegister', 'syncCommentsFromController', 'removeListingStates'],
   call: ['inlineProgram', 'showCallGraph'],

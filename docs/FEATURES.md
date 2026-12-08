@@ -184,8 +184,8 @@ Kept in full because what each one **refuses** to do is the part worth not re-de
       **Find all references** link; the same command is available as usual (Shift+F12 / right-click).
       `robotCode.tp.references.includeSnapshot` adds every `.ls` in the linked robot's snapshot.
       The default stays the existing folder-wide working search; CodeLens stays on labels only.
-- [x] **Edit Line, Change Speed, Open In Terminal** (26.119.15, as RUKUS D-208/D-209/D-210) -
-      right-click a TP motion line, **RUKUS > For This Line... > Edit Line...**: a form beside the
+- [x] **Edit Motion, Change Speed, Open In Terminal** (26.119.15, as RUKUS D-208 to D-211) -
+      right-click a TP motion line, **RUKUS > For This Line... > Edit Motion...**: a form beside the
       program for the motion type, P/PR and number, comment, speed and unit, FINE/CNT/CR and the
       options, with the line as it will be written; a P[n]'s values from `/POS` change in the file
       (one undo step). A PR[n]'s values come from `posreg.va` and are always greyed out: the
