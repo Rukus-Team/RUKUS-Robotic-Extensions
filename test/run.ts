@@ -109,7 +109,7 @@ import { run as runWalkthrough } from './walkthrough.test';
 const roots = process.argv.slice(2).length ? process.argv.slice(2) : [
   path.resolve(__dirname, '..', '..', 'reference-backup'),
   path.resolve(__dirname, '..', '..', 'Robotic Utility Kit', 'RUKUS.Tests', 'TestData'),
-  // three programs off a V8.30 SpotTool+ controller: [index:state:comment] I/O, --eg: lines, untaught positions
+  // a synthetic program in a V8.30 SpotTool+ listing's layout: [index:state:comment] I/O, --eg: lines, untaught positions
   path.resolve(__dirname, '..', 'test', 'fixtures-v830'),
 ];
 

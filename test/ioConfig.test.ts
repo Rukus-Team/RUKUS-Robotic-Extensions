@@ -1,8 +1,14 @@
-/**
- * Where a signal is assigned: IOCONFIG.DG's rack / slot / port lines, read from a real V7.70
- * SpotTool+ file (test/fixtures-ioconfig/ioconfig.dg - kept byte for byte) and from a V9.40
- * HandlingTool virtual controller's (ioconfig-v940-roboguide.dg: analog signals, UI / UO), and the
- * text the hover shows for them. Wired in by test/run.ts.
+/* ioConfig.test.ts - RUKUS Robotic Extensions
+ * Where a signal is assigned: IOCONFIG.DG's rack / slot / port lines, and the text the hover shows.
+ * Created 2026-11-14 | Modified 2026-12-10
+ * Updates: 2026-12-10 Samuel Martinez - the V7.70 fixture is a small synthetic file in the controller's layout
+ *   (the real capture was never committed); the V9.40 one is the ROBOGUIDE virtual controller's, as in Classic
+ * Known issues: none
+ *
+ * test/fixtures-ioconfig/ioconfig.dg is SYNTHETIC: written by hand in a V7.70 SpotTool+ file's layout
+ * (comment lines, ranges, a comment that says RACK, groups with #NUM, rack 33 and 35). ioconfig-v940-roboguide.dg
+ * is from a V9.40 HandlingTool virtual controller in ROBOGUIDE (analog signals, UI / UO), the same file RUKUS
+ * Classic tests against. Wired in by test/run.ts.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -13,8 +19,8 @@ type Check = (cond: unknown, msg: string) => void;
 export function run(check: Check, root: string): void {
   const real = parseIoConfig(fs.readFileSync(path.join(root, 'test', 'fixtures-ioconfig', 'ioconfig.dg'), 'latin1'));
   const count = (kind: string) => real.filter(r => r.kind === kind).length;
-  check(real.length === 233 && count('DI') === 110 && count('DO') === 110 && count('GI') === 3 && count('GO') === 10,
-    `the real file gives 233 entries, DI 110, DO 110, GI 3, GO 10: ${real.length} entries, DI ${count('DI')}, DO ${count('DO')}, GI ${count('GI')}, GO ${count('GO')}`);
+  check(real.length === 12 && count('DI') === 4 && count('DO') === 4 && count('GI') === 2 && count('GO') === 2,
+    `the V7.70-layout file gives 12 entries, DI 4, DO 4, GI 2, GO 2 (a comment that says RACK is not one): ${real.length} entries, DI ${count('DI')}, DO ${count('DO')}, GI ${count('GI')}, GO ${count('GO')}`);
   check(JSON.stringify(real[0]) === JSON.stringify({ kind: 'DI', first: 1, last: 8, at: { rack: 89, slot: 1, port: 1 } }), `the first entry: ${JSON.stringify(real[0])}`);
 
   check(parseIoConfig('DOUT 1017 -1024   RACK:   0   SLOT:   0   PORT:   1\r\n').length === 1, 'a last number touching the dash is still a range');
@@ -27,6 +33,7 @@ export function run(check: Check, root: string): void {
   const di20 = assignmentOf(real, 'DI', 20);
   check(di20?.rack === 89 && di20.slot === 1 && di20.port === 20, `DI[20] is rack 89, slot 1, port 20: ${JSON.stringify(di20)}`);
   check(assignmentOf(real, 'GI', 1)?.bits === 8, `GI[1] is a group of 8 bits: ${JSON.stringify(assignmentOf(real, 'GI', 1))}`);
+  check(assignmentOf(real, 'DO', 20)?.rack === 33 && assignmentOf(real, 'DO', 20)?.port === 884, `DO[20] is rack 33, port 884: ${JSON.stringify(assignmentOf(real, 'DO', 20))}`);
   check(assignmentOf(real, 'GI', 2) === undefined && assignmentOf(real, 'AI', 1) === undefined, 'a signal the file does not list has no assignment');
 
   const v940 = parseIoConfig(fs.readFileSync(path.join(root, 'test', 'fixtures-ioconfig', 'ioconfig-v940-roboguide.dg'), 'latin1'));
