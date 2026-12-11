@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased - fixes from the 2026-12-11 audit
+
+### FANUC FTP
+- A file transfer ends when the controller says it is done (226), when the whole file has arrived, or when the
+  controller closes the connection. It no longer waits about a minute for the controller to close a connection it
+  keeps open, and a file that arrives short is reported as incomplete instead of opened short.
+- One login per Get: the list and every file of a Get, an auto-refresh tick or a fetch of matching files go
+  through one FTP session.
+- Program sizes come from `LIST *.TP` (a whole-folder listing reports 0 for programs), so "unchanged on the robot"
+  is decided on real sizes; a size of 0 never counts as unchanged. Background-edit copies (`-BCKEDT-`) are left out
+  of the listing. The Files view uses the listing it already has.
+- A device or file name a controller cannot have (a path, a line break) is refused before it reaches an FTP
+  command, an HTTP request or a file on this PC.
+
+### Writes
+- No write is sent twice on its own: a failed put-back is not retried on a new connection, and an ABB write that
+  meets a reset connection is not resent. Reads still are.
+- Every FANUC and ABB write goes through one write gate: it is refused when writes are off or the robot is
+  write-locked in RUKUS, asked first, and logged.
+- Write confirmations list Cancel first, so Enter cancels. ABB confirmations show the controller's address.
+- The typed confirmation before the first run or motion on a robot is asked on virtual controllers too, once per
+  robot and address.
+
+### RUKUS
+- A RUKUS robot address with `;ftp=2121` uses that FTP port; an ABB address with `;rws2` connects as an OmniCore
+  controller.
+- The `archive`, `filtered` and `3d-values` folders RUKUS writes are not taken for backups.
+- A 404 for the robot's home page says to check the Web port.
+
+### Webviews
+- Only a page's own scripts can run: a `<script>` that comes in with a program, controller or file name stays
+  blocked.
+- What a page sends back is checked before anything acts on it: known messages only, names and numbers bounded.
+  The Cell page can change only the settings it shows.
+- **Test** in Robot Connections uses the password in the form without saving it; only **Save** stores it.
+
+### Other
+- ktrans runs only in a trusted folder, in the background with Cancel, and is stopped after 2 minutes.
+- Hiding the `.robocode` folder on Windows no longer runs a command string and no longer blocks VS Code.
+- Auto-refresh is never faster than every 2 s (settings, the form and robot.json / cell.json).
+- Typing in a TP program redraws its decorations once you pause, for that program only; the flowchart redraws
+  after 300 ms. A changed `.va` file is the only one read again.
+- Development tools updated (vsce 4.1, esbuild 0.28, typescript-eslint 8.75); the code is checked against the
+  VS Code 1.90 API it says it needs. Packaging now needs Node 22 or newer.
+- Tests run on a fresh checkout: the I/O configuration and V8.30 test files are synthetic.
+
 ## 26.119.15 - 2026-12-08 - TP: Edit Motion, Change Speed; folders: Open In Terminal
 
 ### Edit Motion (as RUKUS's Edit Motion)
