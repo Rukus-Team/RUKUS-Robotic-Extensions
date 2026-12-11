@@ -147,7 +147,7 @@ export class VaParseCache {
   async load(file: string): Promise<ParsedVa | undefined> {
     const st = await fsp.stat(file);
     const known = this.entries.get(file);
-    if (known && known.mtimeMs === st.mtimeMs && known.size === st.size) return known.parsed;
+    if (known?.mtimeMs === st.mtimeMs && known.size === st.size) return known.parsed;
     if (st.size > MAX_VA_BYTES) throw new Error(`${path.basename(file)} is ${st.size} bytes, more than a controller writes; not read`);
     const parsed = parseVa(path.basename(file).toLowerCase(), await fsp.readFile(file, 'latin1'));
     this.parses++;

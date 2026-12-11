@@ -525,7 +525,7 @@ export class AbbControllers implements vscode.Disposable {
     const gate = await passWriteGate(
       { action: what, object: '', robot: { name, host: c.profile.host } },
       { notAllowed: neverHeld ? undefined : this.writeBlocked(name), locked: !neverHeld && this.lockedInRukus(name), confirmed: true },
-      { confirm: async () => true, log: (robot, line) => this.log(robot, line) });
+      { confirm: () => Promise.resolve(true), log: (robot, line) => this.log(robot, line) });
     if (!gate.pass) throw new Error(gate.reason ?? `${what} was not sent.`);
   }
 

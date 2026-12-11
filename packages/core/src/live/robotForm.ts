@@ -69,6 +69,7 @@ async function fanucMessage(robots: RobotManager, m: RobotFormMessage, initialSt
     }
     case 'connect': await vscode.commands.executeCommand('robotCode.live.connect', m.name); break;
     case 'disconnect': if (m.name) robots.disconnect(m.name); break;
+    case 'action': break; // the FANUC form has no brand actions
   }
 }
 
@@ -109,6 +110,7 @@ async function saveFanuc(robots: RobotManager, m: RobotFormMessage): Promise<voi
 async function kindMessage(kind: ConnectionKind, m: RobotFormMessage) {
   const post = (x: unknown) => panel?.webview.postMessage(x);
   switch (m.type) {
+    case 'ready': break; // the form's own state message answers this
     case 'test': {
       const r = await kind.test(m.profile, m.password, m.originalName);
       await post({ type: 'kindTestResult', ...r });

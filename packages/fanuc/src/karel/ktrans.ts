@@ -98,10 +98,10 @@ export async function compileKarel(doc: vscode.TextDocument, s: FanucServices): 
 
 /** ktrans in the background with progress and Cancel; Cancel and the timeout kill the process */
 function runWithProgress(exe: string, args: string[], cwd: string, file: string): Thenable<RunResult> {
-  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `ktrans ${file}`, cancellable: true }, (_p, token) => {
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `ktrans ${file}`, cancellable: true }, (_p, token): Promise<RunResult> => {
     const abort = new AbortController();
     const sub = token.onCancellationRequested(() => abort.abort());
-    return runProcess(exe, args, { cwd, timeoutMs: KTRANS_TIMEOUT_MS, signal: abort.signal }).finally(() => sub.dispose());
+    return runProcess(exe, args, { cwd, timeoutMs: KTRANS_TIMEOUT_MS, signal: abort.signal }).finally(() => { sub.dispose(); });
   });
 }
 
