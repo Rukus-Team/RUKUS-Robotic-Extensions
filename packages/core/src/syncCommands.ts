@@ -1,7 +1,8 @@
 /* syncCommands.ts - RUKUS Robotic Extensions
  * The container sync commands: fetch, pull, compare a folder or a container with its robot.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - Fetch lists and reads in one FTP session (one login)
+ * Updates: 2026-12-11 Samuel Martinez - folder Fetch/Pull list and read in one FTP session; Pull asks before connecting
+ *          2026-12-11 Samuel Martinez - Fetch lists and reads in one FTP session (one login)
  * Known issues: none
  */
 /**
@@ -20,6 +21,7 @@ import type { RobotConnection, RobotManager } from './live/robotManager';
 import type { RobotMarker } from './robotContainers';
 import { markerBoundRobot, profileNamed } from './robotBinding';
 import { snapshotStatus } from './containerCompare';
+import { folderPicker, pullCandidates } from './folderPick';
 import {
   isSnapshotDataFile, isSnapshotProgramFile, findSnapshotFile, listSnapshotHistory, verbatimCompare, isCompiledProgram, pairedProgramName, snapshotNamesUnder, snapshotFetchedWithin, stripTpListingStates,
 } from './robotContainers';
@@ -373,11 +375,23 @@ function localFilesUnder(s: Services, marker: RobotMarker, dir?: string): { name
   return { names, paths };
 }
 
+/** Asks before a folder Pull replaces working files; Cancel is the default. False when cancelled or nothing could be replaced. */
+async function confirmFolderPull(label: string, robot: string, count: number): Promise<boolean> {
+  if (!count) { vscode.window.showInformationMessage(`Nothing to pull under ${label} from ${robot}: no working file there.`); return false; }
+  const ok = await vscode.window.showWarningMessage(
+    `Pull up to ${count} file(s) under "${label}" from ${robot}?`,
+    { modal: true, detail: 'The snapshot is updated first, then your working files are replaced by the controller copies. Only files the controller also has are replaced. An open file can be undone with Ctrl+Z; git restores the rest.' },
+    'Pull');
+  return ok === 'Pull';
+}
+
 /**
  * Fetch - and, with `pull`, overwrite - every file at or under a folder. The controller's own
  * listing decides the names, so a file the robot does not have is never invented and an explicit
  * folder never reaches beyond it. A pull records the robot copy in the snapshot first, then writes
- * it over the working file (undoable while the file is open).
+ * it over the working file (undoable while the file is open). The listing and the reads share
+ * one session (one login), and a Pull is confirmed before anything connects, from the working
+ * files it may replace (folderPick).
  */
 async function folderCommand(s: Services, arg: unknown, pull: boolean): Promise<void> {
   const scope = resolveFolderScope(s, arg);
@@ -386,50 +400,35 @@ async function folderCommand(s: Services, arg: unknown, pull: boolean): Promise<
   if (!conn) return;
   const live = s.live;
   if (!live) return;
-  let listing;
-  try {
-    listing = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Listing ${conn.profile.device} on ${conn.profile.name}` },
-      () => live.listFiles(conn.profile, conn.profile.device, undefined, { bulk: true }));
-  } catch (e: unknown) { vscode.window.showWarningMessage(`Could not list ${conn.profile.device} on ${conn.profile.name}: ${e instanceof Error ? e.message : String(e)}`); return; }
-  const files = listing.filter(f => !f.isDir);
   const local = localFilesUnder(s, scope.marker, scope.scope ? undefined : scope.dir);
-  let names: string[];
-  if (scope.scope) {
-    const predicate = scope.scope === 'programs' ? isSnapshotProgramFile : scope.scope === 'data' ? isSnapshotDataFile : () => true;
-    names = files.filter(f => predicate(f.name)).map(f => f.name);
-  } else if (scope.names) {
-    const want = new Set(scope.names);
-    names = files.filter(f => want.has(f.name.toUpperCase())).map(f => f.name);
-  } else {
-    names = files.filter(f => local.names.has(f.name.toUpperCase())).map(f => f.name);
-  }
-  if (!names.length) { vscode.window.showInformationMessage(`Nothing to ${pull ? 'pull' : 'fetch'} under ${scope.label} from ${conn.profile.name}.`); return; }
-  if (pull) {
-    const count = names.filter(n => local.paths.has(n.toUpperCase()) && !isCompiledProgram(n)).length;
-    const ok = await vscode.window.showWarningMessage(
-      `Pull ${count} file(s) under "${scope.label}" from ${conn.profile.name}?`,
-      { modal: true, detail: 'The snapshot is updated first, then your working files are replaced by the controller copies. An open file can be undone with Ctrl+Z; git restores the rest.' },
-      'Pull');
-    if (ok !== 'Pull') return;
-  }
+  const pick = folderPicker(scope, local.names);
+  if (pull && !(await confirmFolderPull(scope.label, conn.profile.name, pullCandidates(local.paths.keys(), pick)))) return;
   const verb = pull ? 'Pulling' : 'Fetching';
-  const result = await withContainerLock(scope.marker, () => live.withTransfer(conn.profile.name,
+  let result: { outcome: FetchOutcome; pulled: number } | 'nothing' | undefined;
+  try {
+    result = await withContainerLock(scope.marker, () => live.withTransfer(conn.profile.name,
     { kind: pull ? 'pull' : 'fetch', label: `${verb} ${scope.label} → ${conn.profile.name}` },
     async (signal, item) => {
-      const out = await vscode.window.withProgress(
+      const fetched = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: `${verb} ${scope.label} from ${conn.profile.name}`, cancellable: true },
-        (progress, token) => {
+        (progress, token) => live.withSession(conn.profile, conn.profile.device, async (session) => {
+          progress.report({ message: `Listing ${conn.profile.device}` });
+          const listing = await live.listFiles(conn.profile, conn.profile.device, session);
+          const names = listing.filter(f => !f.isDir && pick(f.name)).map(f => f.name);
+          if (!names.length) return undefined;
           const ac = new AbortController();
           token.onCancellationRequested(() => ac.abort());
           signal.addEventListener('abort', () => ac.abort(), { once: true });
           progress.report({ message: `0/${names.length}` });
-          return fetchFilesFromRobot(s, scope.marker, conn, names, {
+          const outcome = await fetchFilesFromRobot(s, scope.marker, conn, names, {
             onFile: (done, total, name) => { item.report(`${done}/${total} · ${name}`, done / total); progress.report({ increment: 100 / total, message: `${done}/${total} · ${name}` }); },
             isCancelled: () => token.isCancellationRequested || signal.aborted,
             signal: ac.signal,
-          }, listing, { forceRead: pull });
-        });
+          }, listing, { forceRead: pull, session });
+          return { outcome, names };
+        }, { bulk: true }));
+      if (!fetched) return 'nothing' as const;
+      const { outcome, names } = fetched;
       let written = 0;
       if (pull) {
         const targets = names.filter(n => !isCompiledProgram(n) && local.paths.has(n.toUpperCase()));
@@ -447,8 +446,13 @@ async function folderCommand(s: Services, arg: unknown, pull: boolean): Promise<
             }
           });
       }
-      return { outcome: out, pulled: written };
+      return { outcome, pulled: written };
     }));
+  } catch (e: unknown) {
+    vscode.window.showWarningMessage(`Could not list ${conn.profile.device} on ${conn.profile.name}: ${e instanceof Error ? e.message : String(e)}`);
+    return;
+  }
+  if (result === 'nothing') { vscode.window.showInformationMessage(`Nothing to ${pull ? 'pull' : 'fetch'} under ${scope.label} from ${conn.profile.name}.`); return; }
   if (!result) { vscode.window.setStatusBarMessage('$(circle-slash) Folder operation removed from the queue', 5000); return; }
   const { outcome, pulled } = result;
   await refreshAfterSync(s);

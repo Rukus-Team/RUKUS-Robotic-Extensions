@@ -8,6 +8,11 @@
   keeps open, and a file that arrives short is reported as incomplete instead of opened short.
 - One login per Get: the list and every file of a Get, an auto-refresh tick or a fetch of matching files go
   through one FTP session.
+- Fetch and Pull on a folder list and read on one FTP session too. A Pull asks before it connects
+  ("Pull up to N file(s)"), counting the working files it may replace, so no login is held open while the
+  question waits.
+- The Files panel no longer shows the controller's background-edit copies (`-BCKEDT-.LS`, `-BCKED8-.TP`), the
+  same as the robot's folders.
 - Program sizes come from `LIST *.TP` (a whole-folder listing reports 0 for programs), so "unchanged on the robot"
   is decided on real sizes; a size of 0 never counts as unchanged. Background-edit copies (`-BCKEDT-`) are left out
   of the listing. The Files view uses the listing it already has.
