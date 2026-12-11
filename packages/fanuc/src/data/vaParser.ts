@@ -87,7 +87,7 @@ export function parseUserAlarms(text: string): UserAlarmEntry[] {
   const out: UserAlarmEntry[] = [];
   for (const [index, raw] of msgs) {
     const q = /^'(.*)'$/.exec(raw);
-    if (!q || !q[1].trim()) continue;
+    if (!q?.[1].trim()) continue;
     const sev = Number(sevs.get(index));
     out.push({ index, message: q[1], ...(Number.isFinite(sev) && sevs.has(index) ? { severity: sev } : {}) });
   }
@@ -155,7 +155,7 @@ export function parseIoComments(text: string): IoEntry[] {
   for (const line of text.split(/\r?\n/)) {
     const head = /^\[MDIO_MAIN\](NAME_LOG_PT|NAME_LOG_PN|NAME_NAME2|NAME_NAME)\b/.exec(line);
     if (head) { cur = new Map(); arrays[head[1]] = cur; continue; }
-    if (/^\[/.test(line)) { cur = undefined; continue; }
+    if (line.startsWith('[')) { cur = undefined; continue; }
     if (!cur) continue;
     const m = RE_ARRAY_ITEM.exec(line);
     if (m) cur.set(parseInt(m[1], 10), m[2].trim().replace(/^'|'$/g, ''));

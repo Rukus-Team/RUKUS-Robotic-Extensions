@@ -91,7 +91,7 @@ export function syncStateOf(s: Services, uri: vscode.Uri): SyncState | undefined
     // a compiled working copy has no text to compare; byte compare is on demand
     if (isCompiledProgram(info.uri.fsPath)) return { marker, state: 'compiled', date, robot };
     const ref = snapshotRefFor(s.index.all(info.name), info);
-    if (ref && ref.textHash !== undefined) {
+    if (ref?.textHash !== undefined) {
       const ageMs = snapshotCopyAge(s, marker, ref.uri.fsPath);
       if (info.textHash === undefined || ref.textHash === info.textHash) {
         return { marker, state: 'same', date, ageMs, robot };
@@ -254,7 +254,7 @@ export interface FetchProgress {
  */
 export async function fetchFilesFromRobot(
   s: Services, marker: RobotMarker, conn: RobotConnection, deviceNames: string[], progress?: FetchProgress,
-  listing?: Array<{ name: string; size?: number; mtime?: number }>, opts: { forceRead?: boolean; session?: TransferSession } = {},
+  listing?: { name: string; size?: number; mtime?: number }[], opts: { forceRead?: boolean; session?: TransferSession } = {},
 ): Promise<FetchOutcome> {
   const live = s.live;
   if (!live) return { ok: 0, failed: 0, changed: 0, unchanged: 0, errors: ['no robot connection'] };

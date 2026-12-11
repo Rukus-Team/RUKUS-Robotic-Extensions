@@ -200,7 +200,7 @@ async function editRobot(s: Services, cellRoot: string, robotRoot: string): Prom
   if (name === undefined) return;
   const names = Object.keys(cell?.controllers ?? {});
   const controllerPick = await vscode.window.showQuickPick(
-    [{ label: 'None', description: 'no controller binding', value: undefined as string | undefined }, ...names.map(n => ({ label: n, value: n as string | undefined }))],
+    [{ label: 'None', description: 'no controller binding', value: undefined as string | undefined }, ...names.map(n => ({ label: n, value: n }))],
     { placeHolder: 'Controller this robot belongs to' });
   if (controllerPick === undefined) return;
   const brandPick = await vscode.window.showQuickPick(
@@ -241,9 +241,9 @@ async function removeRobot(s: Services, cellRoot: string, robotRoot: string): Pr
 async function editController(s: Services, cellRoot: string): Promise<void> {
   const cell = s.containers.cells.find(c => same(c.root, cellRoot));
   const name = await vscode.window.showInputBox({ prompt: 'Controller name', value: '' });
-  if (name === undefined || !name.trim()) return;
+  if (!name?.trim()) return;
   const host = await vscode.window.showInputBox({ prompt: 'Controller IP address or hostname', value: cell?.controllers[name.trim()]?.host ?? '' });
-  if (host === undefined || !host.trim()) return;
+  if (!host?.trim()) return;
   const device = await vscode.window.showInputBox({ prompt: 'Device on the controller', value: cell?.controllers[name.trim()]?.device ?? 'MD:' });
   if (device === undefined) return;
   const protocol = await vscode.window.showQuickPick(

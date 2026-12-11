@@ -192,7 +192,7 @@ export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotMa
       searchFanucControllers({ adapters: scope.adapters, wifi: scope.wifi, hosts: scope.hosts, local: scope.hosts ? [] : undefined, signal: token, progress, missed: m => missed.push(m) }));
     logScanResult('FANUC', scope, found.map(f => `${f.host}:${f.port} ${f.hostname ?? ''} ${f.robotNo ?? ''}`.trim()), missed);
     const owner = (host: string) => robots.list().find(c => c.profile.host === host);
-    const items: Array<vscode.QuickPickItem & { f?: FanucFound; range?: boolean }> = found.map(f => ({
+    const items: (vscode.QuickPickItem & { f?: FanucFound; range?: boolean })[] = found.map(f => ({
       label: f.hostname ?? f.host,
       description: `${f.host}${f.robotNo ? ` \u00b7 ${f.robotNo}` : ''} \u00b7 ${f.ftpOnly ? 'FTP only' : f.source === 'local' ? 'this PC' : f.source === 'wifi' ? 'WiFi' : 'wired'}`,
       detail: owner(f.host) ? `already added as ${owner(f.host)!.profile.name}` : undefined,

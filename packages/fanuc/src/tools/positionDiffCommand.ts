@@ -25,7 +25,7 @@ export async function comparePositions(s: FanucServices): Promise<void> {
     const ds = s.data.dataset(p.uri);
     const where = p.uri.scheme === 'file' ? (ds?.label ?? path.basename(path.dirname(p.uri.fsPath))) : `${decodeURIComponent(p.uri.authority)} (robot)`;
     return { label: `$(archive) ${where}`, description: p.kind === 'binary' ? 'compiled only - no positions' : `${p.positions} positions`, detail: `${p.uri.scheme === 'file' ? p.uri.fsPath : p.uri.toString()} · ${new Date(p.mtime).toLocaleString()}`, uri: p.uri };
-  }).filter(i => !/compiled only/.test(i.description ?? ''));
+  }).filter(i => !(i.description ?? '').includes('compiled only'));
   items.push({ label: '$(folder-opened) Choose a file…', description: 'any .ls on disk', browse: true });
   const pick = await vscode.window.showQuickPick(items, { placeHolder: `Compare the positions of ${name} with which copy?`, matchOnDescription: true, matchOnDetail: true });
   if (!pick) return;

@@ -70,7 +70,7 @@ export function tpStyleChecks(_text: string, lines: string[], prog: TpProgram, s
 
   if (on(TP_STYLE.programComment) && prog.sections.attr !== undefined) {
     const c = prog.header.attrs.get('COMMENT');
-    if (!c || !c.value.replace(/["';\s]/g, '')) out.push({ code: TP_STYLE.programComment, severity: 'hint', span: lineSpan(lines, c?.line ?? prog.sections.prog ?? 0), message: 'The program has no COMMENT. The pendant\'s program list shows it next to the name - say what the program does.' });
+    if (!c?.value.replace(/["';\s]/g, '')) out.push({ code: TP_STYLE.programComment, severity: 'hint', span: lineSpan(lines, c?.line ?? prog.sections.prog ?? 0), message: 'The program has no COMMENT. The pendant\'s program list shows it next to the name - say what the program does.' });
   }
 
   if (on(TP_STYLE.programName) && prog.header.name) {

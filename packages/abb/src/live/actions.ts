@@ -114,7 +114,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
       }
       if (!(await confirm(`Set the speed override of ${name} to ${v}%?`, `${now !== undefined ? `It is ${now}% now. ` : ''}Every move RAPID makes runs at this share of its programmed speed.`, `Set ${v}%`, name))) return;
     }
-    try { await ctrls.control(name, `speed override ${v}%`, cl => cl.setSpeedRatio(v!)); done(`${name}: speed ${v}%`); return true; } catch (e) { show(e); return false; }
+    try { await ctrls.control(name, `speed override ${v}%`, cl => cl.setSpeedRatio(v)); done(`${name}: speed ${v}%`); return true; } catch (e) { show(e); return false; }
   });
 
   const motors = (on: boolean) => async (node?: any, yes?: boolean) => {
@@ -211,7 +211,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
     const sys = c.snapshot.modules?.get(task)?.find(m => m.name === mod)?.type === 'SysMod';
     if (ask && !(await confirm(`Unload ${mod} from ${task} on ${name}?`,
       `${mod} leaves the task's memory (its file on the controller stays). RAPID must be stopped.${sys ? ' It is a SYSTEM module: routines and data other modules use may go with it.' : ''} Take a backup first if it holds changes made on the pendant.`, 'Unload', name))) return;
-    try { await ctrls.control(name, `unload ${mod} from ${task}`, cl => cl.unloadModule(task!, mod!), ['state', 'tasks']); done(`${name}: ${mod} unloaded`); return true; } catch (e) { show(e); return false; }
+    try { await ctrls.control(name, `unload ${mod} from ${task}`, cl => cl.unloadModule(task, mod), ['state', 'tasks']); done(`${name}: ${mod} unloaded`); return true; } catch (e) { show(e); return false; }
   });
 
   /** opts: { path (as the signal list gives it), value } */
@@ -235,9 +235,9 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
       if (!(await confirm(`Set ${sig.name} to ${value} on ${name}?`, `${sig.type} ${sig.path}, now ${sig.value}. Whatever is wired to it, or a RAPID program reading it, reacts at once.`, `Set ${value}`, name))) return;
     }
     try {
-      await ctrls.control(name, `set ${sig!.path} = ${value}`, cl => cl.setSignal(sig!.path, value!), []);
+      await ctrls.control(name, `set ${sig.path} = ${value}`, cl => cl.setSignal(sig.path, value!), []);
       if (c.snapshot.at.get('signals')) await ctrls.readExtra(name, 'signals').catch(() => undefined);
-      done(`${name}: ${sig!.name} = ${value}`);
+      done(`${name}: ${sig.name} = ${value}`);
       return true;
     } catch (e) { show(e); return false; }
   });

@@ -47,8 +47,8 @@ export function registerTools(ctx: vscode.ExtensionContext, s: FanucServices) {
   reg('robotCode.tools.unusedPrograms', async () => {
     const all = s.index.list();
     if (!all.length) { vscode.window.showInformationMessage('No programs indexed. Open a folder with .ls files or add a backup folder.'); return; }
-    const active = (vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find(e => /^fanuc-/.test(e.document.languageId)))?.document;
-    const activeGroup = active && /^fanuc-/.test(active.languageId) ? s.index.groupOf(active.uri) : undefined;
+    const active = (vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find(e => e.document.languageId.startsWith('fanuc-')))?.document;
+    const activeGroup = active?.languageId.startsWith('fanuc-') ? s.index.groupOf(active.uri) : undefined;
     const groups = new Map([...s.index.groups()].filter(([g]) => !/^[a-z]+:\/\//.test(g) || g === activeGroup));
     let group = activeGroup && groups.has(activeGroup) ? activeGroup : groups.size === 1 ? [...groups.keys()][0] : undefined;
     if (!group) {
@@ -71,8 +71,8 @@ export function registerTools(ctx: vscode.ExtensionContext, s: FanucServices) {
     // The robot of the file being edited is the one meant; ask only when there is no such
     // file. Programs opened off a controller form a group of their own, which is only a
     // candidate when the file in hand came from that controller.
-    const active = (vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find(e => /^fanuc-/.test(e.document.languageId)))?.document;
-    const activeGroup = active && /^fanuc-/.test(active.languageId) ? s.index.groupOf(active.uri) : undefined;
+    const active = (vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find(e => e.document.languageId.startsWith('fanuc-')))?.document;
+    const activeGroup = active?.languageId.startsWith('fanuc-') ? s.index.groupOf(active.uri) : undefined;
     const groups = new Map([...s.index.groups()].filter(([g]) => !/^[a-z]+:\/\//.test(g) || g === activeGroup));
     progs = progs.filter(p => groups.has(p.group));
     if (groups.size > 1 && activeGroup && groups.has(activeGroup)) progs = progs.filter(p => p.group === activeGroup);
@@ -84,7 +84,7 @@ export function registerTools(ctx: vscode.ExtensionContext, s: FanucServices) {
     }
     const near = progs[0]?.uri;
     const parsed = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Cross-referencing ${progs.length} programs…` }, async () => {
-      const out: Array<{ name: string; prog: ReturnType<typeof s.tp.get>; uri: vscode.Uri }> = [];
+      const out: { name: string; prog: ReturnType<typeof s.tp.get>; uri: vscode.Uri }[] = [];
       for (const p of progs) {
         try { const doc = await vscode.workspace.openTextDocument(p.uri); out.push({ name: p.name, prog: s.tp.get(doc), uri: p.uri }); } catch { /* skip */ }
       }
@@ -164,7 +164,7 @@ function showDiffPanel(ctx: vscode.ExtensionContext, d: BackupDiff) {
   <div class="tiles">${tile(sum.programs, 'programs')}${tile(sum.positions, 'positions moved')}${tile(sum.numregs, 'R changed')}${tile(sum.posregs, 'PR changed')}${tile(sum.strregs, 'SR changed')}${tile(sum.io, 'I/O comments')}${tile(sum.macros, 'macros')}${tile(sum.otherFiles, 'other files')}</div>
   ${d.programs.length ? `<h2>Programs (${d.programs.length}) — click a name to diff A ⟷ B</h2><table><thead><tr><th>Program</th><th>Change</th><th class="num">Lines</th><th class="num">+ / −</th><th class="num">Positions</th><th>Comment</th></tr></thead><tbody>${progRows}</tbody></table>` : '<p class="muted">No program changes.</p>'}
   ${posRows}
-  ${valTable('Numeric registers', 'R', d.numregs)}${valTable('Position registers', 'PR', d.posregs as any)}${valTable('String registers', 'SR', d.strregs as any)}
+  ${valTable('Numeric registers', 'R', d.numregs)}${valTable('Position registers', 'PR', d.posregs)}${valTable('String registers', 'SR', d.strregs)}
   ${d.io.length ? `<h2>I/O comments (${d.io.length})</h2><table><thead><tr><th>Point</th><th>Change</th><th>A</th><th>B</th></tr></thead><tbody>${d.io.map(i => `<tr data-s="${i.kind.toLowerCase()}[${i.index}] ${escapeHtml((i.a ?? '') + ' ' + (i.b ?? '')).toLowerCase()}"><td class="mono">${i.kind}[${i.index}]</td><td class="${i.change}">${i.change}</td><td>${escapeHtml(i.a ?? '')}</td><td>${escapeHtml(i.b ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
   ${d.macros.length ? `<h2>Macro table (${d.macros.length})</h2><table><thead><tr><th>#</th><th>A</th><th>B</th></tr></thead><tbody>${d.macros.map(m => `<tr><td>${m.index}</td><td>${escapeHtml(m.a ?? '')}</td><td>${escapeHtml(m.b ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
   ${d.otherFiles.length ? `<h2>Other files (${d.otherFiles.length})</h2><table><thead><tr><th>File</th><th>Change</th><th class="num">Size A</th><th class="num">Size B</th></tr></thead><tbody>${d.otherFiles.map(o => `<tr data-s="${escapeHtml(o.name)}"><td class="mono">${escapeHtml(o.name)}</td><td class="${o.kind}">${o.kind}</td><td class="num">${o.sizeA ?? ''}</td><td class="num">${o.sizeB ?? ''}</td></tr>`).join('')}</tbody></table>` : ''}

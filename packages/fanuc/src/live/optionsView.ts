@@ -101,7 +101,7 @@ async function chooseSource(s: FanucServices, robots: RobotManager, name?: strin
     return { title: n, where: `read from ${n} (${c!.profile.host}) · MD:${ORDER_FILE}`, options };
   };
   if (name && robots.get(name)?.state === 'connected') return live(name);
-  const items: Array<vscode.QuickPickItem & { run: () => Promise<Source | undefined> }> = [];
+  const items: (vscode.QuickPickItem & { run: () => Promise<Source | undefined> })[] = [];
   for (const c of robots.connected()) items.push({ label: `$(plug) ${c.profile.name}`, description: `${c.profile.host} · live`, run: () => live(c.profile.name) });
   for (const d of s.data.datasets) {
     const f = backupOrderFile(d.folder);

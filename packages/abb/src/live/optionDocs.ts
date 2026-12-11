@@ -94,7 +94,7 @@ export function abbCodeNote(code: string): string | undefined {
  */
 export type AbbOptionKind = 'option' | 'robot' | 'hardware' | 'system' | 'other';
 
-export const ABB_OPTION_KINDS: ReadonlyArray<{ kind: AbbOptionKind; title: string; hint: string }> = [
+export const ABB_OPTION_KINDS: readonly { kind: AbbOptionKind; title: string; hint: string }[] = [
   { kind: 'option', title: 'Options', hint: 'Software options bought for this controller (ABB order number first).' },
   { kind: 'robot', title: 'Robot', hint: 'The robot type and variant this system is configured for: not an option.' },
   { kind: 'hardware', title: 'Hardware', hint: 'Drive system, drive units, calibration method, cabinet and process hardware the system is configured for: not options.' },
@@ -118,7 +118,7 @@ export function classifyAbbOption(text: string): AbbOptionKind {
 }
 
 /** The entries grouped by kind, in {@link ABB_OPTION_KINDS} order, each keeping its index in the list. */
-export function groupAbbOptions(list: readonly string[]): Array<{ kind: AbbOptionKind; title: string; hint: string; items: Array<{ text: string; index: number }> }> {
+export function groupAbbOptions(list: readonly string[]): { kind: AbbOptionKind; title: string; hint: string; items: { text: string; index: number }[] }[] {
   return ABB_OPTION_KINDS.map(k => ({ ...k, items: list.map((text, index) => ({ text, index })).filter(x => classifyAbbOption(x.text) === k.kind) })).filter(g => g.items.length);
 }
 

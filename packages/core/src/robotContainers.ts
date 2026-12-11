@@ -740,7 +740,7 @@ export function snapshotRelKey(rel: string): string {
  * The upper-cased file names of the entries at or under a snapshot directory prefix, for
  * scoping a folder fetch to what that directory holds. Empty entries yield nothing.
  */
-export function snapshotNamesUnder(entries: ReadonlyArray<{ rel: string }>, prefix: string): string[] {
+export function snapshotNamesUnder(entries: readonly { rel: string }[], prefix: string): string[] {
   const trimmed = prefix.replace(/^\/+|\/+$/g, '');
   const p = trimmed ? trimmed.toLowerCase() + '/' : '';
   return [...new Set(entries.filter(e => e.rel.toLowerCase().startsWith(p)).map(e => path.basename(e.rel).toUpperCase()))];
@@ -873,7 +873,7 @@ export function writeSnapshotFile(snapshotDir: string, relPath: string, data: Ui
   const target = existing ?? path.join(snapshotDir, relPath.split(/[\\/]/).filter(Boolean).join(path.sep));
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.tmp-${Date.now()}`;
-  fs.writeFileSync(tmp, data as any);
+  fs.writeFileSync(tmp, data);
   try { fs.renameSync(tmp, target); }
   catch { fs.copyFileSync(tmp, target); try { fs.rmSync(tmp, { force: true }); } catch { /* best effort */ } }
   return path.relative(snapshotDir, target).replace(/\\/g, '/');

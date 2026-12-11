@@ -102,7 +102,7 @@ export interface NewProgramSpec {
  * handful of application-specific Job/Process, which the application's own screens create).
  */
 export type ProgramSubType = '' | 'Macro' | 'Cond';
-export const PROGRAM_SUB_TYPES: Array<{ subType: ProgramSubType; label: string; description: string }> = [
+export const PROGRAM_SUB_TYPES: { subType: ProgramSubType; label: string; description: string }[] = [
   { subType: '', label: 'TP program', description: 'an ordinary program (Sub Type: None)' },
   { subType: 'Macro', label: 'Macro', description: 'can be assigned in the macro table and run from a key, an input or an instruction' },
   { subType: 'Cond', label: 'Cond', description: 'condition handler for MONITOR / WHEN - logic only, no motion group' },

@@ -55,7 +55,7 @@ export function listAdapters(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>,
     if (VIRTUAL_NAME.test(name)) continue;
     for (const i of infos ?? []) {
       if (i.family !== 'IPv4' || i.internal) continue;
-      if (/^169\.254\./.test(i.address)) continue; // no DHCP answer: nothing on that cable
+      if (i.address.startsWith('169.254.')) continue; // no DHCP answer: nothing on that cable
       out.push({ name, address: i.address, netmask: i.netmask, kind: wifi.has(name.toLowerCase()) || WIFI_NAME.test(name) ? 'wifi' : 'wired' });
     }
   }
@@ -138,7 +138,7 @@ export function describeAdapters(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo
       const a = used.find(u => u.name === name && u.address === i.address);
       const hosts = subnetHosts(i.address, i.netmask);
       const covers = hosts.length ? `${hosts[0]} to ${hosts[hosts.length - 1]}` : 'nothing';
-      const state = a ? (a.kind === 'wifi' && !wifi ? 'skipped: WiFi' : `searched ${covers}`) : /^169\.254\./.test(i.address) ? 'skipped: no address from the network' : 'skipped: a virtual adapter';
+      const state = a ? (a.kind === 'wifi' && !wifi ? 'skipped: WiFi' : `searched ${covers}`) : i.address.startsWith('169.254.') ? 'skipped: no address from the network' : 'skipped: a virtual adapter';
       out.push(`${name}: ${i.address} mask ${i.netmask} - ${state}`);
     }
   }
@@ -224,9 +224,9 @@ export interface ScanOptions<T> {
 }
 
 /** Try every target; the brand's findings, in target order. */
-export async function scan<T>(targets: readonly ScanTarget[], o: ScanOptions<T>): Promise<Array<T & { target: ScanTarget }>> {
+export async function scan<T>(targets: readonly ScanTarget[], o: ScanOptions<T>): Promise<(T & { target: ScanTarget })[]> {
   const open = o.open ?? tcpOpen;
-  const results: Array<(T & { target: ScanTarget }) | undefined> = new Array(targets.length);
+  const results = new Array<(T & { target: ScanTarget }) | undefined>(targets.length);
   const closed: number[] = [];
   let done = 0, total = targets.length;
   const look = async (i: number, timeoutMs: number) => {

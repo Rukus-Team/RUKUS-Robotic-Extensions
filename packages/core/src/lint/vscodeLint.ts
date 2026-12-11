@@ -68,7 +68,7 @@ export function registerLint(ctx: vscode.ExtensionContext): void {
       folder = picked?.[0];
     }
     if (!folder) return;
-    const run = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Linting ${path.basename(folder.fsPath)}…` }, async () => lintPaths([folder!.fsPath]));
+    const run = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Linting ${path.basename(folder.fsPath)}…` }, async () => lintPaths([folder.fsPath]));
     folderColl.clear();
     const open = new Set(vscode.workspace.textDocuments.map(d => d.uri.toString()));
     for (const f of run.files) {

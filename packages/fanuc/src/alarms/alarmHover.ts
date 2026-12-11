@@ -15,15 +15,15 @@ const ALARM_SCHEME = 'robotcode-alarm';
  */
 export function alarmAt(lineText: string, col: number, numbers: boolean): { alarm: AlarmInfo; start: number; end: number } | undefined {
   for (const m of lineText.matchAll(/\b([A-Z][A-Z0-9]{1,4})-(\d{3,4})\b/g)) {
-    if (col < m.index! || col > m.index! + m[0].length) continue;
+    if (col < m.index || col > m.index + m[0].length) continue;
     const alarm = lookupAlarm(m[0]);
-    if (alarm) return { alarm, start: m.index!, end: m.index! + m[0].length };
+    if (alarm) return { alarm, start: m.index, end: m.index + m[0].length };
   }
   if (!numbers || !/\bPOST_ERR\w*\b|\bERROR\s*\[|\bstat(us)?\b|\berr\w*\b/i.test(lineText)) return undefined;
   for (const m of lineText.matchAll(/(?<![\w.$])\d{4,6}(?![\w.])/g)) {
-    if (col < m.index! || col > m.index! + m[0].length) continue;
+    if (col < m.index || col > m.index + m[0].length) continue;
     const alarm = lookupAlarm(Number(m[0]));
-    if (alarm) return { alarm, start: m.index!, end: m.index! + m[0].length };
+    if (alarm) return { alarm, start: m.index, end: m.index + m[0].length };
   }
   return undefined;
 }

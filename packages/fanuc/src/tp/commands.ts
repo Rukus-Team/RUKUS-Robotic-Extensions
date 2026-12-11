@@ -40,7 +40,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     const ed = tpEditor(); if (!ed) return;
     const doc = ed.document, at = ed.selection.active;
     const place = tpMenuPlace(s.tp.get(doc), doc.lineAt(at.line).text, at.line, at.character);
-    const manifest = ctx.extension.packageJSON as { contributes: { commands: Array<{ command: string; title: string }>; menus: Record<string, Array<{ command?: string; when?: string }>> } };
+    const manifest = ctx.extension.packageJSON as { contributes: { commands: { command: string; title: string }[]; menus: Record<string, { command?: string; when?: string }[]> } };
     const titles = new Map(manifest.contributes.commands.map(c => [c.command, c.title]));
     // the menu's own conditions that can be read here: a setting that must be on, lines that must be picked
     const offered = (when: string | undefined) => (when ?? '').split(' && ').every(term =>
@@ -199,7 +199,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     if (!where) return;
     const targets = where.where === 'file' ? [{ uri: ed.document.uri, name: path.basename(ed.document.uri.fsPath) }]
       : s.index.list(ed.document.uri).filter(p => p.kind === 'tp' && p.group === s.index.groupOf(ed.document.uri)).map(p => ({ uri: p.uri, name: p.name }));
-    const docs: Array<{ name: string; doc: vscode.TextDocument }> = [];
+    const docs: { name: string; doc: vscode.TextDocument }[] = [];
     for (const t of targets) { try { docs.push({ name: t.name, doc: await vscode.workspace.openTextDocument(t.uri) }); } catch { /* skip unreadable */ } }
     const planned = planCommentSyncMany(docs.map(d => ({ name: d.name, prog: s.tp.get(d.doc) })), ds);
     if (!planned.total) { vscode.window.showInformationMessage(`Every inline comment already matches the controller (${docs.length} program${docs.length === 1 ? '' : 's'} checked).`); return; }
@@ -518,7 +518,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     if (!to) return;
 
     const text = ed.document.getText();
-    const plans: Array<{ index: number; plan: ReturnType<typeof planFrameShift> }> = [];
+    const plans: { index: number; plan: ReturnType<typeof planFrameShift> }[] = [];
     const unknown: number[] = [];
     for (const i of picked) {
       const pos = prog.positions.find(p => p.index === i);
@@ -603,14 +603,14 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
       { label: 'Each point’s own user frame', description: 'mirror within the frame the point is taught in', index: undefined as number | undefined },
       { label: 'World (UF 0)', description: 'mirror across the robot’s world plane', index: 0 },
       ...[...(data?.frames.entries() ?? [])].sort((a, b) => a[0] - b[0]).map(([i, f]) => ({
-        label: `UF ${i}`, description: `X ${f.x.toFixed(1)} Y ${f.y.toFixed(1)} Z ${f.z.toFixed(1)}`, index: i as number | undefined,
+        label: `UF ${i}`, description: `X ${f.x.toFixed(1)} Y ${f.y.toFixed(1)} Z ${f.z.toFixed(1)}`, index: i,
       })),
     ];
     const inFrame = await vscode.window.showQuickPick(frameChoices, { placeHolder: `The ${plane.label} of which frame?`, matchOnDescription: true });
     if (!inFrame) return;
 
     const text = ed.document.getText();
-    const plans: Array<{ index: number; plan: ReturnType<typeof planMirror> }> = [];
+    const plans: { index: number; plan: ReturnType<typeof planMirror> }[] = [];
     for (const i of picked) {
       const g = prog.positions.find(p => p.index === i)?.groups[0];
       if (!g) continue;
@@ -815,7 +815,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
 
     // Gather per file first, so the count and the collisions are known before anything is asked.
     const targets = scope.all ? siblings.map(p => p.uri) : [ed.document.uri];
-    const perFile: Array<{ uri: vscode.Uri; name: string; res: ReturnType<typeof planRemap> }> = [];
+    const perFile: { uri: vscode.Uri; name: string; res: ReturnType<typeof planRemap> }[] = [];
     for (const uri of targets) {
       const doc = uri.toString() === ed.document.uri.toString() ? ed.document : await vscode.workspace.openTextDocument(uri).then(d => d, () => undefined);
       if (!doc) continue;
@@ -936,7 +936,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     const chosen: typeof candidates = [];
     for (;;) {
       const left = candidates.filter(c => !chosen.includes(c));
-      const items: Array<vscode.QuickPickItem & { info?: typeof candidates[number]; done?: boolean }> = [];
+      const items: (vscode.QuickPickItem & { info?: typeof candidates[number]; done?: boolean })[] = [];
       if (chosen.length >= 2) items.push({ label: '$(check) Done', description: `combine ${chosen.length} programs in this order: ${chosen.map(c => c.name).join(' → ')}`, done: true });
       items.push(...left.map(c => ({ label: c.name, description: c.comment ?? '', detail: vscode.workspace.asRelativePath(c.uri), info: c })));
       const pick = await vscode.window.showQuickPick(items, { placeHolder: chosen.length ? `Program ${chosen.length + 1} (after ${chosen[chosen.length - 1].name}) - or Done` : 'First program of the combined program', matchOnDescription: true, matchOnDetail: true });

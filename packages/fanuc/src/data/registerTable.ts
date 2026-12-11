@@ -24,13 +24,13 @@ let current: string | undefined;
 function kindClass(id: string): string {
   if (id === 'R') return 'r'; if (id === 'PR') return 'pr'; if (id === 'SR') return 'sr'; if (id === 'MACRO') return 'macro'; if (id === 'PAYLOAD' || id === 'UALM') return 'payload';
   if (id === 'F' || id === 'M') return 'flag';
-  return /I$/.test(id) ? 'in' : 'out';
+  return id.endsWith('I') ? 'in' : 'out';
 }
 function valueClass(v: string): string {
   if (v === '' ) return '';
   if (/^\(uninit\)$/.test(v)) return 'v-dim';
-  if (/ kg /.test(v)) return 'v-num';
-  if (/^→/.test(v)) return 'v-prog';
+  if (v.includes(' kg ')) return 'v-num';
+  if (v.startsWith('→')) return 'v-prog';
   if (/^-?[\d.]+$/.test(v)) return v === '0' ? 'v-zero' : 'v-num';
   return 'v-str';
 }
@@ -62,7 +62,7 @@ function render(s: FanucServices, nonce: string): string {
   const all = s.data.datasets.filter(d => d.size > 0);
   const d: Dataset | undefined = all.find(x => x.folder === current) ?? all[0];
   if (d) current = d.folder;
-  const tabs: Array<{ id: string; title: string; rows: Array<[string, string, string, string, number]> }> = [];
+  const tabs: { id: string; title: string; rows: [string, string, string, string, number][] }[] = [];
   if (d) {
     if (d.numregs.size) tabs.push({ id: 'R', title: `R (${d.numregs.size})`, rows: [...d.numregs.values()].map(r => [`R[${r.index}]`, r.comment, String(r.value), `R[${r.index}${r.comment ? `:${r.comment}` : ''}]`, r.index]) });
     const prs = [...d.posregs.values()].filter(r => r.group === 1).sort((a, b) => a.index - b.index);

@@ -137,7 +137,7 @@ export function rapidStyleChecks(mod: RapidModule, settings: LintSettings): Lint
     if (caseOn) {
       for (const m of code(lines[i]).matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
         const w = m[0];
-        if (w !== U(w) && RAPID_RESERVED.has(U(w))) out.push({ code: RAPID_STYLE.keywordCase, severity: 'hint', span: { line: i, col: m.index!, len: w.length }, message: `Keyword "${w}" is written ${U(w)} in RAPID by convention.` });
+        if (w !== U(w) && RAPID_RESERVED.has(U(w))) out.push({ code: RAPID_STYLE.keywordCase, severity: 'hint', span: { line: i, col: m.index, len: w.length }, message: `Keyword "${w}" is written ${U(w)} in RAPID by convention.` });
       }
     }
   }

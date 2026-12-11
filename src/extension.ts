@@ -179,13 +179,13 @@ export function activate(ctx: vscode.ExtensionContext) {
         folder = pick.folder; label = pick.label;
       }
       const listed = windowFolders('data.backupFolders');
-      if (listed.some(f => sameFolder(f, folder!))) await setWindowFolders('data.backupFolders', listed.filter(f => !sameFolder(f, folder!)));
+      if (listed.some(f => sameFolder(f, folder))) await setWindowFolders('data.backupFolders', listed.filter(f => !sameFolder(f, folder)));
       else await setWindowFolders('data.hiddenBackupFolders', [...windowFolders('data.hiddenBackupFolders'), folder]);
       await s.refreshAll('Refresh workspace index');
       const undo = await vscode.window.showInformationMessage(`${label ?? folder} removed from the Backup panel. The files on disk are untouched.`, 'Undo');
       if (undo) {
-        if (listed.some(f => sameFolder(f, folder!))) await setWindowFolders('data.backupFolders', listed);
-        else await setWindowFolders('data.hiddenBackupFolders', windowFolders('data.hiddenBackupFolders').filter(h => !sameFolder(h, folder!)));
+        if (listed.some(f => sameFolder(f, folder))) await setWindowFolders('data.backupFolders', listed);
+        else await setWindowFolders('data.hiddenBackupFolders', windowFolders('data.hiddenBackupFolders').filter(h => !sameFolder(h, folder)));
         await s.refreshAll('Refresh workspace index');
       }
     }),

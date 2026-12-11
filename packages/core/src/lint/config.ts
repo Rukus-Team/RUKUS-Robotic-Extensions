@@ -112,7 +112,7 @@ export function applyLintConfig(findings: LintFinding[], cfg: LintConfig): LintF
 // finding the config, and ignore globs
 
 /** The nearest .robotlint.json at or above `dir`, cached per folder (pass a cache to share). */
-export function findLintConfig(dir: string, cache: Map<string, LintConfig> = new Map()): LintConfig {
+export function findLintConfig(dir: string, cache = new Map<string, LintConfig>()): LintConfig {
   const seen: string[] = [];
   let d = path.resolve(dir);
   let found: LintConfig | undefined;

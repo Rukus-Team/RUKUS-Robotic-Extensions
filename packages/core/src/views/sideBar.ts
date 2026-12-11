@@ -49,7 +49,7 @@ export const RETIRED_VIEWS: Record<string, string> = {
   'robotCode.abbControllers': 'robotCode.cell',
 };
 
-type ChangeSource = { onDidChangeTreeData?: vscode.Event<unknown> };
+interface ChangeSource { onDidChangeTreeData?: vscode.Event<unknown> }
 
 export class SectionedTree implements vscode.TreeDataProvider<unknown>, vscode.Disposable {
   readonly core: SectionedTreeCore;
@@ -102,7 +102,7 @@ export function registerBackupsView(ctx: vscode.ExtensionContext): SectionedTree
     // (a window still running the old manifest has VS Code's own command of that name until it reloads)
     try { ctx.subscriptions.push(vscode.commands.registerCommand(`${old}.focus`, () => vscode.commands.executeCommand(`${now}.focus`))); } catch { /* VS Code's own */ }
   }
-  const declared = ((ctx.extension.packageJSON?.contributes?.views?.robotCode ?? []) as Array<{ id: string }>).some(v => v.id === 'robotCode.backups');
+  const declared = ((ctx.extension.packageJSON?.contributes?.views?.robotCode ?? []) as { id: string }[]).some(v => v.id === 'robotCode.backups');
   if (!declared || !backupSections.length) return undefined;
   const tree = new SectionedTree(backupSections);
   const view = vscode.window.createTreeView('robotCode.backups', { treeDataProvider: tree, showCollapseAll: true });

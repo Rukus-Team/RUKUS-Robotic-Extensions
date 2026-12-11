@@ -485,7 +485,7 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
     const label = (f: AbbFound) => controllerLabel(f) ?? f.host;
     const known = (f: AbbFound) => ctrls.list().find(x => x.profile.host === f.host && (x.profile.port ?? (x.profile.https ? 443 : 80)) === f.port)
       ?? ctrls.list().find(x => !!matchEndpoint([{ ...f, pid: 0, image: '' }], ctrls.expected(x) ?? { name: x.profile.name }));
-    const items: Array<vscode.QuickPickItem & { f?: AbbFound; owner?: ReturnType<typeof known>; range?: boolean }> = found.map(f => {
+    const items: (vscode.QuickPickItem & { f?: AbbFound; owner?: ReturnType<typeof known>; range?: boolean })[] = found.map(f => {
       const owner = known(f);
       return {
         label: label(f),
@@ -614,7 +614,7 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
     const live = ctrl && task && ctrls.get(ctrl)?.state === 'connected';
     if (!uri && !live) { vscode.window.showInformationMessage(`${p.module} is not in the workspace. Open the backup or folder that holds it to jump to ${p.routine}.`); return; }
     // the workspace copy when there is one (it is what gets edited); otherwise the controller's own text
-    const type = live ? ctrls.get(ctrl!)?.snapshot.modules?.get(task!)?.find(m => m.name.toUpperCase() === p.module.toUpperCase())?.type : undefined;
+    const type = live ? ctrls.get(ctrl)?.snapshot.modules?.get(task)?.find(m => m.name.toUpperCase() === p.module.toUpperCase())?.type : undefined;
     const ed = uri ? await vscode.window.showTextDocument(uri, { preview: true }) : await openModule(ctrl!, task!, p.module, type);
     if (p.begin) {
       const a = new vscode.Position(p.begin.line - 1, Math.max(0, p.begin.col - 1));
@@ -719,7 +719,7 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
       const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Backing up ${name}`, cancellable: true }, async (p, token) => {
         token.onCancellationRequested(() => cancel.abort());
         let lastDone = 0;
-        return ctrls.backup(name, backupName!, folder!, {
+        return ctrls.backup(name, backupName, folder, {
           remove, signal: cancel.signal,
           progress: (msg, done, total) => {
             const inc = total && done !== undefined ? ((done - lastDone) / total) * 100 : undefined;

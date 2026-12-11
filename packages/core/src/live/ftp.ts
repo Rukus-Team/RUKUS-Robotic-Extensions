@@ -103,7 +103,7 @@ class FtpControl {
 
   private sock!: net.Socket;
   private buffer = '';
-  private waiters: Array<{ resolve: (r: Reply) => void; reject: (e: Error) => void }> = [];
+  private waiters: { resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
   /**
    * Replies that arrived before anyone asked for them. A server sends `226 Transfer
    * complete` when the data connection closes, which can be before or after the client

@@ -96,7 +96,7 @@ export function isHiddenBackup(fsPath: string): boolean {
  */
 let reloadSaid = false;
 export function viewDeclared(ctx: vscode.ExtensionContext, id: string): boolean {
-  const views = (ctx.extension.packageJSON?.contributes?.views?.robotCode ?? []) as Array<{ id: string }>;
+  const views = (ctx.extension.packageJSON?.contributes?.views?.robotCode ?? []) as { id: string }[];
   if (views.some(v => v.id === id)) return true;
   if (!reloadSaid) {
     reloadSaid = true;
@@ -138,7 +138,7 @@ export function md(...lines: string[]): vscode.MarkdownString {
 }
 
 export function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
 
 /**

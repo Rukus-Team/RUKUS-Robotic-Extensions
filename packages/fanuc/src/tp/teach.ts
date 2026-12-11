@@ -455,7 +455,7 @@ export function planFrameShift(
   // the robot goes to exactly the same place, so the orientation is compared AS A ROTATION
   // and left alone when it has not actually turned.
   const turned = !sameOrientation(current, moved);
-  const axes: Array<readonly [string, number]> = [['X', moved.x], ['Y', moved.y], ['Z', moved.z]];
+  const axes: (readonly [string, number])[] = [['X', moved.x], ['Y', moved.y], ['Z', moved.z]];
   if (turned) axes.push(['W', moved.w], ['P', moved.p], ['R', moved.r]);
   else warnings.push(`The orientation is unchanged by this conversion; only the position is rewritten.`);
 
@@ -530,7 +530,7 @@ export function planMirror(
   if (via) moved = convertUserFrame(moved, via.to, via.from);
 
   const turned = !sameOrientation(current, moved);
-  const axes: Array<readonly [string, number]> = [['X', moved.x], ['Y', moved.y], ['Z', moved.z]];
+  const axes: (readonly [string, number])[] = [['X', moved.x], ['Y', moved.y], ['Z', moved.z]];
   if (turned) axes.push(['W', moved.w], ['P', moved.p], ['R', moved.r]);
 
   for (const [axis, value] of axes) {

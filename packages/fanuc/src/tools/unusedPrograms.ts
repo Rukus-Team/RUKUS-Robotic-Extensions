@@ -38,7 +38,7 @@ export interface UnusedProgram {
 export interface UnusedReport {
   unused: UnusedProgram[];
   /** programs kept off the list because the controller launches them, not a CALL */
-  entryPoints: Array<{ name: string; why: string }>;
+  entryPoints: { name: string; why: string }[];
   total: number;
   caveats: string[];
 }

@@ -709,8 +709,8 @@ export class RobotManager implements vscode.Disposable {
         // whether this is still the profile's controller. A different one ends the session.
         const seen = parseControllerInfo(text);
         if (await this.checkIdentity(c, seen)) { failed.push(...kinds.slice(kinds.indexOf(kind))); break; }
-        unit.apply(c.snapshot!, text);
-        Object.assign(c.snapshot!.info, stripEmpty(seen));
+        unit.apply(c.snapshot, text);
+        Object.assign(c.snapshot.info, stripEmpty(seen));
         c.snapshot.fetchedAt.set(kind, Date.now());
         if (kind !== 'info') c.snapshot.fetchedAt.set('info', Date.now());
         c.snapshot.errors.delete(kind);
@@ -1116,8 +1116,8 @@ export class RobotManager implements vscode.Disposable {
   }
 
   /** TP tasks that are running or paused, across connected robots that have fetched tasks */
-  activeTpTasks(): Array<{ robot: string; task: LiveSnapshot['tasks'][number]; age: number }> {
-    const out: Array<{ robot: string; task: LiveSnapshot['tasks'][number]; age: number }> = [];
+  activeTpTasks(): { robot: string; task: LiveSnapshot['tasks'][number]; age: number }[] {
+    const out: { robot: string; task: LiveSnapshot['tasks'][number]; age: number }[] = [];
     for (const c of this.connected()) {
       const at = c.snapshot!.fetchedAt.get('tasks');
       if (at === undefined) continue;

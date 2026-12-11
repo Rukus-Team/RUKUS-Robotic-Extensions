@@ -240,7 +240,7 @@ export function callContext(text: string): { name: string; index: number; option
   if (!m || /^(IF|ELSEIF|WHILE|FOR|TEST|CASE|RETURN|ELSE|THEN|DO)$/i.test(m[1])) return undefined;
   const rest = stmt.slice(m.index + m[0].length - (m[2] === '\\' ? 1 : 0));
   if (!m[2] && !rest) return undefined;
-  if (/:=/.test(stmt.replace(/\\\w+\s*:=/g, ''))) return undefined;   // an assignment, not a call
+  if (stmt.replace(/\\\w+\s*:=/g, '').includes(':=')) return undefined;   // an assignment, not a call
   // `MoveL \Conc, p10, ...`: an optional argument before the first positional one has a comma of its own
   const positional = rest.replace(/^\s*(?:\\\w+(?:\s*:=[^,]*)?\s*,\s*)+/, '');
   return { name: m[1], index: topLevelCommas(positional), optional: optionalAt(rest) };

@@ -319,7 +319,7 @@ export function mergeControllersIntoCluster(existingText: string | undefined, co
         Make: 'Fanuc', KCLUser: null, KCLPassword: '', FTPDirectory: device, IsPassive: true, AutoCollectAlarms: false,
         RobotName: name, IPAddress: spec.host, FTPUser: spec.ftpUser ?? 'anonymous', FTPPassword: '',
         ExpectedMac: null, ExpectedFNumber: null, SoftwareVersion: null, IsWriteLocked: false, Notes: null,
-        IsVirtual: /^127\./.test(spec.host), IsSelected: false, IsAlive: false,
+        IsVirtual: spec.host.startsWith('127.'), IsSelected: false, IsAlive: false,
       });
     }
   }

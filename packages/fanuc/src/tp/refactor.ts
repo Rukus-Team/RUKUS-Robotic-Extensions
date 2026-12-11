@@ -253,7 +253,7 @@ export interface CombineResult {
   blockers: string[];
   warnings: string[];
   /** per part: lines taken, positions and labels renumbered */
-  parts: Array<{ name: string; lines: number; positions: number; labels: number }>;
+  parts: { name: string; lines: number; positions: number; labels: number }[];
   lineCount: number;
 }
 
@@ -281,7 +281,7 @@ export function planCombine(parts: CombinePart[], newName: string): CombineResul
   if (groups.size > 1) blockers.push(`The programs use different DEFAULT_GROUP masks (${[...groups].join(' / ')}); a combined program can only have one.`);
   if (blockers.length) return out;
 
-  const bodies: Array<{ text: string; cont: boolean }> = [];
+  const bodies: { text: string; cont: boolean }[] = [];
   const posBlocks: string[] = [];
   let nextLabel = 10;
   let nextPos = 1;
@@ -328,7 +328,7 @@ function lineNumAt(prog: TpProgram, docLine: number): number | string {
 }
 
 /** A complete, loadable .ls file around a body and a set of position blocks. */
-function buildProgram(name: string, bodies: Array<{ text: string; cont: boolean }>, posBlocks: string[], from: TpProgram): string {
+function buildProgram(name: string, bodies: { text: string; cont: boolean }[], posBlocks: string[], from: TpProgram): string {
   const now = new Date();
   const d = `${String(now.getFullYear()).slice(2)}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const t = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
@@ -373,7 +373,7 @@ export function applyLineChanges(text: string, changes: LineChange[]): string {
     if (c.newText !== undefined) {
       // reuse the ending of the last line being replaced; a pure insert has none to reuse
       const displaced = count > 0 ? lines[c.from + count - 1] ?? '' : '';
-      const ending = /\r\n$/.test(displaced) ? '\r\n' : /\n$/.test(displaced) ? '\n' : count > 0 ? '' : prevailing;
+      const ending = displaced.endsWith('\r\n') ? '\r\n' : displaced.endsWith('\n') ? '\n' : count > 0 ? '' : prevailing;
       replacement = c.newText.split('\n').map((l, i, all) => (i === all.length - 1 ? l + ending : l + prevailing));
     }
     lines.splice(c.from, count, ...replacement);

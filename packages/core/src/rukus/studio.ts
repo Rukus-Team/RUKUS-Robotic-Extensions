@@ -318,7 +318,7 @@ export function isNeverBackupName(name: string): boolean {
  * `cache` remembers which folders are workspace roots, so a 2000-file scan asks the disk once
  * per folder.
  */
-export function isNonBackupFolder(dir: string, f: FsLike = realFs, cache: Map<string, boolean> = new Map()): boolean {
+export function isNonBackupFolder(dir: string, f: FsLike = realFs, cache = new Map<string, boolean>()): boolean {
   const P = pathsFor(dir);
   const parts = P.resolve(dir).split(/[\\/]+/).filter(Boolean);
   const isRoot = (i: number) => {

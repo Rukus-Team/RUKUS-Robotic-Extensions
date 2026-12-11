@@ -101,7 +101,7 @@ export function registerContainerCommands(ctx: vscode.ExtensionContext, s: Servi
         { label: 'Done', description: 'Finish cell setup', value: false },
         { label: 'Add controller…', description: 'Define a robot controller connection', value: true },
       ], { placeHolder: controllers.length ? `Added ${controllers.length} controller(s) — add more?` : 'Add robot controller connections to cell.json?' });
-      if (!addCtrl || !addCtrl.value) { addMore = false; break; }
+      if (!addCtrl?.value) { addMore = false; break; }
 
       const ctrlName = await vscode.window.showInputBox({
         prompt: 'Controller name (robot.json references this name)',
@@ -278,7 +278,7 @@ export function registerContainerCommands(ctx: vscode.ExtensionContext, s: Servi
             label: `${c.latest ? '$(star-full) ' : ''}${path.basename(c.dir)}`,
             description: [c.latest ? 'Latest' : '', c.date ?? ''].filter(Boolean).join(' · '),
             detail: c.dir,
-            dir: c.dir as string | undefined,
+            dir: c.dir,
           })),
           { label: BROWSE, description: 'pick another folder', detail: undefined as string | undefined, dir: undefined as string | undefined },
         ],

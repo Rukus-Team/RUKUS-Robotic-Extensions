@@ -39,7 +39,7 @@ export async function showCallGraph(ctx: vscode.ExtensionContext, s: FanucServic
       if (info) await vscode.window.showTextDocument(info.uri, { preview: true, viewColumn: vscode.ViewColumn.One });
       else vscode.window.showInformationMessage(`${m.open} is not in the workspace.`);
     });
-    const sub = s.index.onDidChange(() => { if (panels.get(key) === panel) panel!.webview.html = withCsp(n => render(build(s, root!, near), n), panel!.webview.cspSource); });
+    const sub = s.index.onDidChange(() => { if (panels.get(key) === panel) panel!.webview.html = withCsp(n => render(build(s, root, near), n), panel!.webview.cspSource); });
     panel.onDidDispose(() => sub.dispose());
   }
   panel.webview.html = withCsp(n => render(build(s, root, near), n), panel.webview.cspSource);
@@ -59,13 +59,13 @@ function build(s: FanucServices, root: string, near?: vscode.Uri): { nodes: Node
   };
   mk(root, 0);
   // callees, BFS, depth-limited
-  const queue: Array<{ name: string; depth: number }> = [{ name: root, depth: 0 }];
+  const queue: { name: string; depth: number }[] = [{ name: root, depth: 0 }];
   const visited = new Set<string>([root]);
   while (queue.length && nodes.size < 160) {
     const { name, depth } = queue.shift()!;
     const info = s.index.get(name, near);
     if (!info || depth >= 5) continue;
-    const targets: Array<{ to: string; macro?: boolean }> = info.calls.map(c => ({ to: c }));
+    const targets: { to: string; macro?: boolean }[] = info.calls.map(c => ({ to: c }));
     for (const m of info.macros) { const e = s.data.macro(m, near); if (e) targets.push({ to: e.progName.toUpperCase(), macro: true }); }
     for (const t of targets) {
       const n = mk(t.to, depth + 1);

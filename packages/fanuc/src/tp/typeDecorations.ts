@@ -98,7 +98,7 @@ export function registerTypeDecorations(ctx: vscode.ExtensionContext, s: FanucSe
           if (!label) continue;
           const at = new vscode.Position(l.line, t.span.col + t.span.len);
           const bucket = g.kind === 'joint' ? 'frameJoint' : g.kind === 'cartesian' ? 'frameCart' : 'frameOther';
-          b[bucket].push({ range: new vscode.Range(at, at), renderOptions: { after: { contentText: label } }, hoverMessage: md(positionMarkdown(p!)) });
+          b[bucket].push({ range: new vscode.Range(at, at), renderOptions: { after: { contentText: label } }, hoverMessage: md(positionMarkdown(p)) });
         }
       }
 
@@ -163,7 +163,7 @@ export function registerTypeDecorations(ctx: vscode.ExtensionContext, s: FanucSe
         }
       }
 
-      for (const k of Object.keys(types) as Array<keyof typeof types>) ed.setDecorations(types[k], b[k]);
+      for (const k of Object.keys(types) as (keyof typeof types)[]) ed.setDecorations(types[k], b[k]);
     }
   };
 

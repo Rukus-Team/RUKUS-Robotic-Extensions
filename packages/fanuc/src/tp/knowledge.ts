@@ -132,7 +132,7 @@ export function kindFindings(kind: ProgramKindId, prog: TpProgram): KnowledgeFin
   if (mn === undefined) return out;
   // one entry per instruction: the `:` lines a long one is wrapped onto are joined to it (a
   // circular move's second point stays a line of its own, so the move is still seen as motion)
-  const body: Array<{ line: number; kind: TpProgram['lines'][number]['kind']; body: string }> = [];
+  const body: { line: number; kind: TpProgram['lines'][number]['kind']; body: string }[] = [];
   for (const l of prog.lines) {
     if (l.line <= mn || (prog.sections.pos !== undefined && l.line >= prog.sections.pos)) continue;
     const head = body[body.length - 1];

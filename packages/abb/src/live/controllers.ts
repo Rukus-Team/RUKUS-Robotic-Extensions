@@ -334,7 +334,7 @@ export class AbbControllers implements vscode.Disposable {
    * Read what the controller view shows: state, RAPID tasks and where their pointers are, and
    * the robot's position. About a dozen small GETs; nothing more is read until the next Get.
    */
-  async refresh(name: string, what: ReadonlyArray<'state' | 'tasks' | 'position'> = ['state', 'tasks', 'position']): Promise<void> {
+  async refresh(name: string, what: readonly ('state' | 'tasks' | 'position')[] = ['state', 'tasks', 'position']): Promise<void> {
     const c = this.conns.get(name);
     if (!c?.client || c.state !== 'connected') throw new Error(`${name} is not connected.`);
     const s = c.snapshot, cl = c.client, now = () => Date.now();
@@ -443,7 +443,7 @@ export class AbbControllers implements vscode.Disposable {
    * module, a signal, a RAPID value). Logged as a write; what the action changes is read again after.
    * An OmniCore that refuses with 403 is told apart: it needs write access granted on the controller.
    */
-  async control<T>(name: string, what: string, fn: (c: RwsClient, conn: AbbConnection) => Promise<T>, reread: ReadonlyArray<'state' | 'tasks' | 'position'> = ['state']): Promise<T> {
+  async control<T>(name: string, what: string, fn: (c: RwsClient, conn: AbbConnection) => Promise<T>, reread: readonly ('state' | 'tasks' | 'position')[] = ['state']): Promise<T> {
     const c = this.conns.get(name);
     if (!c?.client || c.state !== 'connected') throw new Error(`${name} is not connected.`);
     // The write gate (confirmed by the caller): allowed, not write-locked in RUKUS, logged. A real

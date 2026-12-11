@@ -318,7 +318,7 @@ async function applyTeach(
 
   // An untaught point (`UF : F`, `********`) has nothing to edit in place: the block is
   // written afresh from the reading, which is exactly what teaching it means.
-  if (plan.blockers.some(b => /no axis values/.test(b))) { await rewriteRepresentation(ed, s, robots, robot, index, source, 'untaught'); return; }
+  if (plan.blockers.some(b => b.includes('no axis values'))) { await rewriteRepresentation(ed, s, robots, robot, index, source, 'untaught'); return; }
 
   // A representation mismatch is not an override, it is an impossibility: turning joint
   // angles into XYZWPR needs the robot's kinematic model, which is not in a backup.
@@ -348,7 +348,7 @@ async function applyTeach(
   // one Ctrl+Z reverses. A modal for that was a click on every point. The full change list
   // goes to the output channel and the toast offers Undo.
   const applied = await ed.edit(b => {
-    for (const e of plan!.edits) b.replace(new vscode.Range(e.line, e.col, e.line, e.col + e.len), e.newText);
+    for (const e of plan.edits) b.replace(new vscode.Range(e.line, e.col, e.line, e.col + e.len), e.newText);
   });
   if (!applied) { vscode.window.showErrorMessage(`Could not edit P[${index}] — the file may have changed.`); return; }
 

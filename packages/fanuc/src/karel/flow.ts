@@ -36,7 +36,7 @@ export function scopeAt(scopes: readonly KarelFlowScope[], line: number): KarelF
   return scopes.find(s => s.routine && line >= s.start && line <= s.end) ?? scopes.find(s => !s.routine && line >= s.begin && line <= s.end);
 }
 
-type Pending = { from: number; kind: FlowEdgeKind; label?: string };
+interface Pending { from: number; kind: FlowEdgeKind; label?: string }
 type Frame =
   | { t: 'if'; b: number; cond: string; ends: Pending[]; hasElse: boolean }
   | { t: 'select'; b: number; ends: Pending[]; started: boolean; hasElse: boolean }
@@ -44,7 +44,7 @@ type Frame =
   | { t: 'repeat'; l: number };
 
 /** a block opener and the word that ends its head; a head without it runs on to the next line */
-const OPENERS: Array<[RegExp, RegExp]> = [[/^IF\b/i, /\bTHEN\b/i], [/^(WHILE|FOR)\b/i, /\bDO\b/i], [/^SELECT\b/i, /\bOF\b/i]];
+const OPENERS: [RegExp, RegExp][] = [[/^IF\b/i, /\bTHEN\b/i], [/^(WHILE|FOR)\b/i, /\bDO\b/i], [/^SELECT\b/i, /\bOF\b/i]];
 /** a line that stops mid-expression goes on on the next */
 const RUNS_ON = /(\b(AND|OR|NOT|DIV|MOD)|[-+*/<>=(,&])\s*$/i;
 const MOTION =/^(MOVE|CANCEL|STOP|RESUME|HOLD|UNHOLD)\b/i;
@@ -109,7 +109,7 @@ export function buildKarelFlow(prog: KProgram, scope: KarelFlowScope): FlowGraph
   const unresolved: FlowGraph['unresolved'] = [];
   const routines = new Set(prog.routines.map(r => r.upper));
   const labels = new Map<string, number>();
-  const gotos: Array<{ from: number; label: string }> = [];
+  const gotos: { from: number; label: string }[] = [];
   const toEnd: Pending[] = [];
   const stack: Frame[] = [];
   let pend: Pending[] = [];

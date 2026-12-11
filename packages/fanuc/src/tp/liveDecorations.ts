@@ -48,13 +48,13 @@ export function registerLiveDecorations(ctx: vscode.ExtensionContext, s: FanucSe
         const prog = s.tp.get(ed.document);
         for (const d of prog.dataRefs) {
           if (d.kind !== 'R' && d.kind !== 'SR' && !IO_KINDS.has(d.kind)) continue;
-          const v = live!.liveValue(d.kind, d.index);
+          const v = live.liveValue(d.kind, d.index);
           if (!v) continue;
           const pos = new vscode.Position(d.line, d.span.col + d.span.len);
           const text = v.text;
           const secs = Math.round(v.age / 1000);
           const bucket: keyof typeof types = v.age > staleMs ? 'stale'
-            : /\(SIM\)/.test(text) ? 'sim' : text === 'ON' ? 'on' : text === 'OFF' ? 'off' : d.kind === 'SR' ? 'str' : 'num';
+            : text.includes('(SIM)') ? 'sim' : text === 'ON' ? 'on' : text === 'OFF' ? 'off' : d.kind === 'SR' ? 'str' : 'num';
           buckets[bucket].push({
             range: new vscode.Range(pos, pos),
             renderOptions: { after: { contentText: `{${text}}` } },
@@ -62,7 +62,7 @@ export function registerLiveDecorations(ctx: vscode.ExtensionContext, s: FanucSe
           });
         }
       }
-      for (const k of Object.keys(types) as Array<keyof typeof types>) ed.setDecorations(types[k], buckets[k]);
+      for (const k of Object.keys(types) as (keyof typeof types)[]) ed.setDecorations(types[k], buckets[k]);
     }
   };
 

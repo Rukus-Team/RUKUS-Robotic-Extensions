@@ -31,7 +31,7 @@ export function isFtpAuthFailure(e: unknown): boolean {
  * reached says the same thing wherever it shows up. undefined when nothing specific is known.
  */
 export function connectionHint(err: string, p: { useFtp: boolean }): string | undefined {
-  if (/ECONNREFUSED/.test(err)) return p.useFtp ? 'Port refused. Is FTP enabled on the controller (MENU → SETUP → Host Comm → FTP)?' : 'Port refused. Is the web server enabled (MENU → SETUP → Host Comm → HTTP)? Try FTP instead.';
+  if (err.includes('ECONNREFUSED')) return p.useFtp ? 'Port refused. Is FTP enabled on the controller (MENU → SETUP → Host Comm → FTP)?' : 'Port refused. Is the web server enabled (MENU → SETUP → Host Comm → HTTP)? Try FTP instead.';
   if (/timeout|timed out|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH/i.test(err)) return 'No answer. Check the IP, that the PC is on the robot network, and that you can ping the controller.';
   if (/ENOTFOUND|EAI_AGAIN/.test(err)) return 'Host name not found. Use the IP address.';
   if (/ECONNRESET|socket hang up|EPIPE|FTP connection closed/i.test(err)) return 'The controller dropped the connection mid-transfer - its web server may be busy or stuck. Try again, or switch the robot to FTP.';

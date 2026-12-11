@@ -351,7 +351,7 @@ export class RwsClient {
    */
   async robTarget(mechUnit = 'ROB_1', opts: { tool?: string; wobj?: string; coordinate?: 'Base' | 'World' | 'Tool' | 'Wobj' } = {}): Promise<RwsRobTarget> {
     // RW 6.16 spells the world frame "Word": coordinate=World is an HTTP 400 (RobotStudio VC, 2026-09-25)
-    const q = Object.entries(opts).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(k === 'coordinate' && v === 'World' ? 'Word' : v!)}`).join('&');
+    const q = Object.entries(opts).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(k === 'coordinate' && v === 'World' ? 'Word' : v)}`).join('&');
     const f = itemOf(await this.page(`/rw/motionsystem/mechunits/${encodeURIComponent(mechUnit)}/robtarget${q ? `?${q}` : ''}`), 'ms-robtargets')?.fields ?? {};
     const n = (k: string) => Number(f[k]);
     return {

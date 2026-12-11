@@ -14,7 +14,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { RwsClient } from '../rws/client';
 
-export interface BackupProgress { (message: string, done?: number, total?: number): void }
+export type BackupProgress = (message: string, done?: number, total?: number) => void
 
 export interface BackupResult { remote: string; local: string; files: number; bytes: number; removed: boolean; ms: number }
 
@@ -26,7 +26,7 @@ export function defaultBackupName(system: string | undefined, now = new Date()):
 }
 
 /** a name the controller and Windows both accept as a folder */
-export const validBackupName = (s: string) => /^[A-Za-z0-9_][\w.-]{0,63}$/.test(s) && !/\.$/.test(s);
+export const validBackupName = (s: string) => /^[A-Za-z0-9_][\w.-]{0,63}$/.test(s) && !s.endsWith('.');
 
 /** a name from a controller listing that is safe to write under a local folder */
 const safeSegment = (s: string) => s !== '' && s !== '.' && s !== '..' && !/[\\/:*?"<>|\x00-\x1f]/.test(s);

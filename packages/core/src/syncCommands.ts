@@ -47,7 +47,7 @@ interface SyncNode {
   group?: string;
   /** a snapshot directory row: the prefix under the snapshot dir and its listing */
   prefix?: string;
-  entries?: Array<{ rel: string; abs: string }>;
+  entries?: { rel: string; abs: string }[];
 }
 
 export function registerSyncCommands(ctx: vscode.ExtensionContext, s: Services): void {
@@ -327,7 +327,7 @@ interface FolderScope {
 }
 
 /** The upper-cased file names of the snapshot entries under a directory prefix. */
-function entryNamesUnder(entries: Array<{ rel: string }>, prefix: string): string[] {
+function entryNamesUnder(entries: { rel: string }[], prefix: string): string[] {
   return snapshotNamesUnder(entries, prefix);
 }
 

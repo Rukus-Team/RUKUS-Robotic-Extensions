@@ -418,7 +418,7 @@ const REG_ICON: Record<RegKind, [string, string]> = { R: ['symbol-number', 'char
 /** a tree can hold this many rows comfortably; the rest is in the register table */
 const REG_ROWS = 500;
 
-type Row = { t: 'text'; label: string; desc?: string; icon?: string; color?: string; tooltip?: string };
+interface Row { t: 'text'; label: string; desc?: string; icon?: string; color?: string; tooltip?: string }
 
 /**
  * One row per register, as read: R[5: Part count] = 12. Registers that hold something or carry a
@@ -427,7 +427,7 @@ type Row = { t: 'text'; label: string; desc?: string; icon?: string; color?: str
 function regRows(c: RobotConnection, kind: RegKind): Row[] {
   const s = c.snapshot!;
   const [ic, color] = REG_ICON[kind];
-  const rows: Array<{ i: number; used: boolean; row: Row }> = [];
+  const rows: { i: number; used: boolean; row: Row }[] = [];
   const label = (i: number, comment: string) => `${kind}[${i}${comment ? `: ${comment}` : ''}]`;
   if (kind === 'R') for (const [i, r] of s.numregs) rows.push({ i, used: !!r.comment || (r.value !== 0 && r.value !== '0'), row: { t: 'text', label: label(i, r.comment), desc: `= ${r.value}`, icon: ic, color } });
   if (kind === 'SR') for (const [i, r] of s.strregs) rows.push({ i, used: !!r.comment || !!r.value, row: { t: 'text', label: label(i, r.comment), desc: `= '${r.value}'`, icon: ic, color } });

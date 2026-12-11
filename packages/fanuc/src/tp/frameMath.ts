@@ -170,6 +170,6 @@ export function distance(a: Xyzwpr, b: Xyzwpr): number {
 
 /** Largest absolute difference across W/P/R, in degrees, folded to ±180. */
 export function orientationDelta(a: Xyzwpr, b: Xyzwpr): number {
-  const fold = (d: number) => { let x = ((d + 180) % 360 + 360) % 360 - 180; return Math.abs(x); };
+  const fold = (d: number) => { const x = ((d + 180) % 360 + 360) % 360 - 180; return Math.abs(x); };
   return Math.max(fold(a.w - b.w), fold(a.p - b.p), fold(a.r - b.r));
 }

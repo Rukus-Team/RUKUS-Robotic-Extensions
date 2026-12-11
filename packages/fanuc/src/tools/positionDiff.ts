@@ -22,7 +22,7 @@ export interface PositionDiffRow {
   ut?: [number | undefined, number | undefined];
   kind: [TpPosGroup['kind'] | undefined, TpPosGroup['kind'] | undefined];
   /** per-group axis deltas; one entry per motion group present in either */
-  groups: Array<{ group: number; axes: AxisDelta[]; distance?: number }>;
+  groups: { group: number; axes: AxisDelta[]; distance?: number }[];
   /** any axis beyond tolerance, or the representation changed */
   moved: boolean;
   onlyIn?: 'a' | 'b';
@@ -95,7 +95,7 @@ function diffOne(index: number, pa: TpPosition | undefined, pb: TpPosition | und
     let distance: number | undefined;
     if (xa && xb && xa.kind === 'cartesian' && xb.kind === 'cartesian' && xa.uf === xb.uf) {
       const d = ['X', 'Y', 'Z'].map(k => axes.find(x => x.axis === k)?.delta);
-      if (d.every(x => x !== undefined)) distance = Math.hypot(...(d as number[]));
+      if (d.every(x => x !== undefined)) distance = Math.hypot(...(d));
     }
     row.groups.push({ group: gn, axes, distance });
     if (gn === 1) row.distance = distance;

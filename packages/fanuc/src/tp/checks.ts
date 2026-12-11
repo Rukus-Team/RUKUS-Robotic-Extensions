@@ -64,8 +64,8 @@ export function missingOperand(body: string): { col: number; op: string } | unde
   masked = masked.replace(/\{_*\}/g, m => '[' + ' '.repeat(m.length - 2) + ']');
   const re = /(<>|<=|>=|=|<|>)\s*(?=$|,|\)|\bTHEN\b)|([\])\d.])\s*([+\-*/])\s*(?=$|,|\))/g;
   for (const m of masked.matchAll(re)) {
-    if (m[1]) return { col: m.index!, op: m[1] };
-    return { col: m.index! + m[0].indexOf(m[3], m[2].length), op: m[3] };
+    if (m[1]) return { col: m.index, op: m[1] };
+    return { col: m.index + m[0].indexOf(m[3], m[2].length), op: m[3] };
   }
   return undefined;
 }
@@ -188,14 +188,14 @@ export function tpChecks(text: string, prog: TpProgram, env: TpCheckEnv = {}): L
   if (nearTol > 0 && settings.enabled(CODES.nearDupPos)) {
     const cart = prog.positions
       .map(p => ({ p, g: p.groups[0] }))
-      .filter(x => x.g?.kind === 'cartesian' && ['X', 'Y', 'Z'].every(k => x.g!.values[k]));
+      .filter(x => x.g?.kind === 'cartesian' && ['X', 'Y', 'Z'].every(k => x.g.values[k]));
     for (let i = 0; i < cart.length; i++) {
       for (let j = i + 1; j < cart.length; j++) {
         const a = cart[i], b = cart[j];
-        if (a.g!.uf !== b.g!.uf) continue;
-        const d = Math.hypot(...['X', 'Y', 'Z'].map(k => a.g!.values[k].value - b.g!.values[k].value));
+        if (a.g.uf !== b.g.uf) continue;
+        const d = Math.hypot(...['X', 'Y', 'Z'].map(k => a.g.values[k].value - b.g.values[k].value));
         if (d > nearTol) continue;
-        const rot = Math.max(...['W', 'P', 'R'].map(k => Math.abs((a.g!.values[k]?.value ?? 0) - (b.g!.values[k]?.value ?? 0))));
+        const rot = Math.max(...['W', 'P', 'R'].map(k => Math.abs((a.g.values[k]?.value ?? 0) - (b.g.values[k]?.value ?? 0))));
         add(b.p.span,
           `P[${b.p.index}] is ${d < 0.001 ? 'at the same place as' : `${d.toFixed(3)} mm from`} P[${a.p.index}]${rot > 0.5 ? ` (orientation differs by up to ${rot.toFixed(1)}°)` : ''}. One of them is probably left over.`,
           'hint', CODES.nearDupPos, { related: [{ span: a.p.span, message: `P[${a.p.index}] is here` }] });
@@ -206,7 +206,7 @@ export function tpChecks(text: string, prog: TpProgram, env: TpCheckEnv = {}): L
 
   // ---- line numbers / terminators / blocks / speeds ----
   let expected = 1;
-  const blockStack: Array<{ kind: 'IF' | 'FOR'; line: number }> = [];
+  const blockStack: { kind: 'IF' | 'FOR'; line: number }[] = [];
   const mnLines = prog.lines.filter(l => l.line > prog.sections.mn! && (prog.sections.pos === undefined || l.line < prog.sections.pos) && l.kind !== 'section');
   const commentLimit = setting('tp.diagnostics.commentLength', COMMENT_WIDTH);
   const extWidth = env.extCommentWidth ?? 0;   // no limit unless a width is set
@@ -296,7 +296,7 @@ export function tpChecks(text: string, prog: TpProgram, env: TpCheckEnv = {}): L
         if (op) {
           add(l.motion.termination.span,
             `${l.motion.termination.value} does not stop at the point — the robot rounds the corner — but the next line ${op}. Use FINE if it has to happen at this position.`,
-            'warning', CODES.cntBeforeOp, { related: [{ span: lineRange(next!.line), message: next!.body }] });
+            'warning', CODES.cntBeforeOp, { related: [{ span: lineRange(next.line), message: next.body }] });
         }
       }
     }

@@ -66,7 +66,7 @@ export function isWritableKind(kind: string): boolean { return WRITE_KINDS.has(k
  * reported by the comment diagnostics, and repeating them inline would be two squiggles
  * for one problem. What is left is the shape of the usage itself, which nothing else sees.
  */
-export function usageFindings(programs: Array<{ name: string; dataAccess: Map<string, 'w' | 'r'> }>): Map<string, string[]> {
+export function usageFindings(programs: { name: string; dataAccess: Map<string, 'w' | 'r'> }[]): Map<string, string[]> {
   const writers = new Map<string, Set<string>>();
   const readers = new Map<string, Set<string>>();
   for (const p of programs) {
@@ -96,7 +96,7 @@ export function usageFindings(programs: Array<{ name: string; dataAccess: Map<st
   return out;
 }
 
-export function buildXref(programs: Array<{ name: string; prog: TpProgram }>, controllerComment?: (kind: string, index: number) => string | undefined): XrefEntry[] {
+export function buildXref(programs: { name: string; prog: TpProgram }[], controllerComment?: (kind: string, index: number) => string | undefined): XrefEntry[] {
   const map = new Map<string, XrefEntry>();
   for (const { name, prog } of programs) {
     for (const ref of prog.dataRefs) {
@@ -116,8 +116,8 @@ export function buildXref(programs: Array<{ name: string; prog: TpProgram }>, co
   return [...map.values()].sort((a, b) => (kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind)) || a.index - b.index);
 }
 
-export function xrefFindings(entries: XrefEntry[]): Array<{ entry: XrefEntry; finding: string }> {
-  const out: Array<{ entry: XrefEntry; finding: string }> = [];
+export function xrefFindings(entries: XrefEntry[]): { entry: XrefEntry; finding: string }[] {
+  const out: { entry: XrefEntry; finding: string }[] = [];
   for (const e of entries) {
     if (e.comments.size > 1) out.push({ entry: e, finding: `${e.comments.size} different inline comments: ${[...e.comments.keys()].map(c => `"${c}"`).join(', ')}` });
     if (EXPECTS_A_WRITER.has(e.kind) && e.writers.size === 0 && e.readers.size > 0) out.push({ entry: e, finding: 'read but never written in any indexed program (set by KAREL, PLC or the pendant?)' });

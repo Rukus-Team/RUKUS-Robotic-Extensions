@@ -141,7 +141,7 @@ class KHover implements vscode.HoverProvider {
  * A statement (WRITE, READ, DELAY ...) is called a statement, not a routine.
  */
 export function builtinMarkdown(b: KBuiltin, verbose = false): vscode.MarkdownString {
-  const isStatement = /^Statement\b/i.test(b.doc) || (!/\(/.test(b.sig) && b.sig.includes(' '));
+  const isStatement = /^Statement\b/i.test(b.doc) || (!b.sig.includes('(') && b.sig.includes(' '));
   const paren = /^([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*$/s.exec(b.sig);
   let sigLines: string[];
   if (paren && paren[2].includes(';')) {
@@ -355,7 +355,7 @@ class KSymbols implements vscode.DocumentSymbolProvider {
       out.push(p);
     }
     const globals = prog.symbols.filter(s => !s.scope && s.kind !== 'program' && s.kind !== 'routine' && s.kind !== 'field');
-    const groups: Array<[string, KSymbol['kind'][], vscode.SymbolKind]> = [['Constants', ['constant'], vscode.SymbolKind.Constant], ['Types', ['type', 'structure'], vscode.SymbolKind.Struct], ['Variables', ['variable'], vscode.SymbolKind.Variable]];
+    const groups: [string, KSymbol['kind'][], vscode.SymbolKind][] = [['Constants', ['constant'], vscode.SymbolKind.Constant], ['Types', ['type', 'structure'], vscode.SymbolKind.Struct], ['Variables', ['variable'], vscode.SymbolKind.Variable]];
     for (const [title, kinds, k] of groups) {
       const items = globals.filter(s => kinds.includes(s.kind));
       if (!items.length) continue;
