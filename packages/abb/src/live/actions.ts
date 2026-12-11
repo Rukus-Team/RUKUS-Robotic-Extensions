@@ -1,3 +1,9 @@
+/* actions.ts - RUKUS Robotic Extensions
+ * The ABB Actions: speed, motors, RAPID start/stop/PP, modules, outputs, RAPID data, write access.
+ * Created 2026-10-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - confirmations put Cancel first and name the controller's address; the typed name is asked the first time on a virtual controller too
+ * Known issues: none
+ */
 /**
  * The ABB controller's Actions: the commands that CHANGE a controller - speed override, motors,
  * RAPID start / stop / PP to Main, load and unload a module, set an output, write a RAPID value,
@@ -19,6 +25,7 @@ import { controlStationName, type AbbControllers, type AbbConnection } from './c
 import type { RwsSignal } from '../rws/client';
 import { ctrlStateLabel, opModeLabel, execStateLabel, runModeLabel, taskTypeLabel } from './names';
 import { commandRegistrar, type CommandLog } from '@core/commandBoundary';
+import { confirmWrite } from '@core/live/confirmWrite';
 
 type NameOf = (node?: any, only?: (c: AbbConnection) => boolean) => Promise<string | undefined>;
 
@@ -51,12 +58,27 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
   const reg = (id: string, fn: (...a: any[]) => any) => register(id, (node?: unknown, ...rest: unknown[]) => fn(node, ...(scripted ? rest : [])));
   const show = (e: unknown) => void vscode.window.showErrorMessage(`ABB: ${(e as any)?.message ?? e}`);
   const connected = (node?: any) => nameOf(node, c => c.state === 'connected');
-  const confirm = async (message: string, detail: string, button: string) => (await vscode.window.showWarningMessage(message, { modal: true, detail }, button)) === button;
-  /** the highest-consequence writes on a real controller: the user types the controller's name */
+  /** the confirmation before a write: Cancel selected first, the controller's address in the question */
+  const confirm = (message: string, detail: string, button: string, name?: string) => {
+    const host = name ? ctrls.get(name)?.profile.host : undefined;
+    // the controller's name in the question gets its address beside it: "Motors On on R1 (10.0.0.5)?"
+    return confirmWrite(host && name ? message.replace(name, `${name} (${host})`) : message, detail, button);
+  };
+  /**
+   * The highest-consequence writes (motion, run a program): the user types the controller's name
+   * - every time on a real controller, and the first time per controller (by name and address) on a
+   * virtual one too, since "virtual" is only what the controller says of itself.
+   */
   const typedConfirm = async (name: string, action: string) => {
-    if (ctrls.isVirtual(name)) return true;
+    const typedKey = `robotCode.abb.typedOnce.${name}|${ctrls.get(name)?.profile.host ?? ''}`;
+    if (ctrls.isVirtual(name) && ctx.globalState.get<boolean>(typedKey)) return true;
+    const ok = await typedName(name, action, ctrls.isVirtual(name));
+    if (ok && ctrls.isVirtual(name)) await ctx.globalState.update(typedKey, true);
+    return ok;
+  };
+  const typedName = async (name: string, action: string, virtual: boolean) => {
     const typed = await vscode.window.showInputBox({
-      title: `${action} on ${name}: a real controller`, ignoreFocusOut: true,
+      title: `${action} on ${name} (${ctrls.get(name)?.profile.host ?? ''}): ${virtual ? 'a virtual controller, asked the first time' : 'a real controller'}`, ignoreFocusOut: true,
       prompt: `Type ${name} to confirm. The robot can move.`,
       validateInput: v => (v.trim() === name ? undefined : `Type ${name} exactly`),
     });
@@ -90,7 +112,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
         if (typed === undefined) return;
         v = +typed.trim();
       }
-      if (!(await confirm(`Set the speed override of ${name} to ${v}%?`, `${now !== undefined ? `It is ${now}% now. ` : ''}Every move RAPID makes runs at this share of its programmed speed.`, `Set ${v}%`))) return;
+      if (!(await confirm(`Set the speed override of ${name} to ${v}%?`, `${now !== undefined ? `It is ${now}% now. ` : ''}Every move RAPID makes runs at this share of its programmed speed.`, `Set ${v}%`, name))) return;
     }
     try { await ctrls.control(name, `speed override ${v}%`, cl => cl.setSpeedRatio(v!)); done(`${name}: speed ${v}%`); return true; } catch (e) { show(e); return false; }
   });
@@ -99,7 +121,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
     const name = await connected(node); if (!name) return;
     const c = ctrls.get(name)!;
     if (!yes && !(await confirm(`Turn the motors ${on ? 'on' : 'off'} on ${name}?`,
-      `${panelText(c)} ${on ? 'Motors on needs AUTO mode (in manual the enabling device decides). With motors on the robot can move as soon as RAPID runs.' : 'Motors off stops any motion and RAPID with it.'}`, on ? 'Motors On' : 'Motors Off'))) return;
+      `${panelText(c)} ${on ? 'Motors on needs AUTO mode (in manual the enabling device decides). With motors on the robot can move as soon as RAPID runs.' : 'Motors off stops any motion and RAPID with it.'}`, on ? 'Motors On' : 'Motors Off', name))) return;
     if (!yes && on && !(await typedConfirm(name, 'Motors On'))) return;
     try { await ctrls.control(name, `motors ${on ? 'on' : 'off'}`, cl => cl.setMotors(on)); done(`${name}: motors ${on ? 'on' : 'off'}`); return true; } catch (e) { show(e); return false; }
   };
@@ -119,7 +141,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
       if (!pick) return;
       mode = pick.value;
       if (!(await confirm(`Start RAPID on ${name} in ${pick.label}? THE ROBOT WILL MOVE.`,
-        `${panelText(c)}${pp ? ` Program pointer (last read): ${pp}.` : ''} RAPID starts from the program pointer, at the speed override. Make sure nobody is in the cell.`, `Start (${pick.label})`))) return;
+        `${panelText(c)}${pp ? ` Program pointer (last read): ${pp}.` : ''} RAPID starts from the program pointer, at the speed override. Make sure nobody is in the cell.`, `Start (${pick.label})`, name))) return;
       if (!(await typedConfirm(name, 'Start RAPID'))) return;
     }
     try { await ctrls.control(name, `RAPID start (${runModeLabel(mode)})`, cl => cl.startRapid(mode), ['state', 'tasks']); done(`${name}: RAPID started`); return true; } catch (e) { show(e); return false; }
@@ -133,7 +155,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
 
   reg('robotCode.abb.resetProgramPointer', async (node?: any, yes?: boolean) => {
     const name = await connected(node); if (!name) return;
-    if (!yes && !(await confirm(`Move the program pointer to Main on ${name}?`, 'Every normal task\'s program pointer goes to the start of its main routine; RAPID must be stopped. The next start runs from there.', 'PP to Main'))) return;
+    if (!yes && !(await confirm(`Move the program pointer to Main on ${name}?`, 'Every normal task\'s program pointer goes to the start of its main routine; RAPID must be stopped. The next start runs from there.', 'PP to Main', name))) return;
     try { await ctrls.control(name, 'program pointer to Main', cl => cl.resetProgramPointer(), ['state', 'tasks']); done(`${name}: PP to Main`); return true; } catch (e) { show(e); return false; }
   });
 
@@ -163,7 +185,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
     const task = opts?.task ?? await pickTask(c, `Load ${mod} into which task of ${name}?`); if (!task) return;
     const loaded = c.snapshot.modules?.get(task)?.some(m => m.name.toUpperCase() === mod.toUpperCase());
     if (!opts && !(await confirm(`Load ${mod} into ${task} on ${name}?`,
-      `Uploads ${from} to $HOME/${file} on the controller (replacing a file of that name), then loads it into ${task}.${loaded ? ` ${mod} is loaded already: it is replaced (RAPID must be stopped).` : ''}`, loaded ? `Replace ${mod}` : 'Load'))) return;
+      `Uploads ${from} to $HOME/${file} on the controller (replacing a file of that name), then loads it into ${task}.${loaded ? ` ${mod} is loaded already: it is replaced (RAPID must be stopped).` : ''}`, loaded ? `Replace ${mod}` : 'Load', name))) return;
     try {
       await ctrls.control(name, `load ${mod} into ${task} from $HOME/${file}`, async cl => { await cl.uploadFile(`$HOME/${file}`, Buffer.from(text, 'utf8')); await cl.loadModule(task, `$HOME/${file}`, true); }, ['state', 'tasks']);
       done(`${name}: ${mod} loaded into ${task}`);
@@ -188,7 +210,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
     }
     const sys = c.snapshot.modules?.get(task)?.find(m => m.name === mod)?.type === 'SysMod';
     if (ask && !(await confirm(`Unload ${mod} from ${task} on ${name}?`,
-      `${mod} leaves the task's memory (its file on the controller stays). RAPID must be stopped.${sys ? ' It is a SYSTEM module: routines and data other modules use may go with it.' : ''} Take a backup first if it holds changes made on the pendant.`, 'Unload'))) return;
+      `${mod} leaves the task's memory (its file on the controller stays). RAPID must be stopped.${sys ? ' It is a SYSTEM module: routines and data other modules use may go with it.' : ''} Take a backup first if it holds changes made on the pendant.`, 'Unload', name))) return;
     try { await ctrls.control(name, `unload ${mod} from ${task}`, cl => cl.unloadModule(task!, mod!), ['state', 'tasks']); done(`${name}: ${mod} unloaded`); return true; } catch (e) { show(e); return false; }
   });
 
@@ -210,7 +232,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
       else value = await vscode.window.showInputBox({ title: `${sig.name} (${sig.type}, now ${sig.value})`, value: sig.value, prompt: sig.type === 'AO' ? 'A number in the signal\'s range' : 'A whole number the group\'s bits can hold' });
       if (value === undefined) return;
       value = value.trim();
-      if (!(await confirm(`Set ${sig.name} to ${value} on ${name}?`, `${sig.type} ${sig.path}, now ${sig.value}. Whatever is wired to it, or a RAPID program reading it, reacts at once.`, `Set ${value}`))) return;
+      if (!(await confirm(`Set ${sig.name} to ${value} on ${name}?`, `${sig.type} ${sig.path}, now ${sig.value}. Whatever is wired to it, or a RAPID program reading it, reacts at once.`, `Set ${value}`, name))) return;
     }
     try {
       await ctrls.control(name, `set ${sig!.path} = ${value}`, cl => cl.setSignal(sig!.path, value!), []);
@@ -237,7 +259,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
       const value = await vscode.window.showInputBox({ title: `${task}/${sym.trim()} (now ${now})`, value: now, prompt: 'The new value, as RAPID writes it: 5, TRUE, "text", [1,2,3]' });
       if (value === undefined || value.trim() === now) return;
       target = { task, module, name: data, value: value.trim() };
-      if (!(await confirm(`Write ${data} on ${name}?`, `${task}/${sym.trim()}: ${now}  →  ${target.value}\nA running program uses the new value from its next read. Only VAR and PERS data can be written; a PERS value is also what a backup saves.`, 'Write'))) return;
+      if (!(await confirm(`Write ${data} on ${name}?`, `${task}/${sym.trim()}: ${now}  →  ${target.value}\nA running program uses the new value from its next read. Only VAR and PERS data can be written; a PERS value is also what a backup saves.`, 'Write', name))) return;
     }
     const t = target;
     try { await ctrls.control(name, `write ${t.task}/${t.module ? `${t.module}/` : ''}${t.name} = ${t.value}`, cl => cl.setRapidData(t.task, t.name, t.value, t.module), []); done(`${name}: ${t.name} written`); return true; } catch (e) { show(e); return false; }
@@ -258,7 +280,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
     if (blocked) { show(blocked); return false; }
     if (!yes && !(await confirm(`Request write access to ${name}?`, station
       ? `This PC asks to be the control station that may change ${name} (as "${controlStationName()}"); the FlexPendant may have to grant it. While it holds write access the pendant cannot make changes until it is released.`
-      : `This session takes mastership of RAPID, configuration and motion and keeps it until Release; meanwhile the FlexPendant cannot edit RAPID or the configuration.`, 'Request'))) return;
+      : `This session takes mastership of RAPID, configuration and motion and keeps it until Release; meanwhile the FlexPendant cannot edit RAPID or the configuration.`, 'Request', name))) return;
     const askPin = () => vscode.window.showInputBox({
       title: `${name}: control station PIN`, prompt: 'A number (digits only). Kept in VS Code\'s secret storage.', password: true, ignoreFocusOut: true,
       validateInput: v => (/^\s*\d+\s*$/.test(v) ? undefined : 'Digits only, no prefix'),
@@ -290,7 +312,7 @@ export function registerAbbActions(ctx: vscode.ExtensionContext, ctrls: AbbContr
   /** RW 8: a write may already have ended write access - then there is nothing to release, and that is no error. */
   reg('robotCode.abb.releaseWriteAccess', async (node?: any, yes?: boolean) => {
     const name = await connected(node); if (!name) return;
-    if (!yes && !(await confirm(`Release write access to ${name}?`, 'The FlexPendant (or another control station) can take it again; this PC cannot change the controller until it requests it again.', 'Release'))) return;
+    if (!yes && !(await confirm(`Release write access to ${name}?`, 'The FlexPendant (or another control station) can take it again; this PC cannot change the controller until it requests it again.', 'Release', name))) return;
     const c = ctrls.get(name)!;
     try {
       const released = await ctrls.control(name, 'release write access', cl => cl.releaseWriteAccess(cl.usesControlStation ? c.stationId : undefined));

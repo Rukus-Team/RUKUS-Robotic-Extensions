@@ -1,7 +1,8 @@
 /* client.ts - RUKUS Robotic Extensions
  * Robot Web Services client for ABB IRC5 (RWS 1.0) and OmniCore (RWS 2.0): reads, files and the control writes.
  * Created 2026-10-08 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - only a GET/HEAD is resent after a kept-alive reset; POST/PUT/DELETE fail to the caller
+ * Updates: 2026-12-11 Samuel Martinez - readOnlyView / RwsReader: the client without its writes, for reads and calculations
+ *          2026-12-11 Samuel Martinez - only a GET/HEAD is resent after a kept-alive reset; POST/PUT/DELETE fail to the caller
  * Known issues: none
  */
 /**
@@ -846,6 +847,30 @@ export class RwsClient {
       req.end(body);
     });
   }
+}
+
+/** The client's methods that change the controller (or its session); a read-only view leaves them out. */
+export const RWS_WRITE_METHODS = [
+  'subscribe', 'unsubscribe', 'logout', 'startBackup', 'deletePath', 'setSpeedRatio', 'setMotors', 'resetProgramPointer', 'startRapid', 'stopRapid',
+  'uploadFile', 'loadModule', 'unloadModule', 'setSignal', 'setRapidData', 'requestWriteAccess', 'registerRemote', 'releaseWriteAccess',
+] as const;
+
+/** What a read or a calculation may call: the client without its writes. */
+export type RwsReader = Omit<RwsClient, typeof RWS_WRITE_METHODS[number]>;
+
+/**
+ * The client as a read-only view: the same object, but a write method throws instead of
+ * sending (the types already leave them out; this holds for a cast too).
+ */
+export function readOnlyView(client: RwsClient): RwsReader {
+  const writes: ReadonlySet<PropertyKey> = new Set(RWS_WRITE_METHODS);
+  return new Proxy(client, {
+    get(target, prop, receiver) {
+      if (writes.has(prop)) return () => { throw new Error(`${String(prop)} changes the controller; it is not available to a read`); };
+      const v: unknown = Reflect.get(target, prop, receiver);
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
 }
 
 /**
