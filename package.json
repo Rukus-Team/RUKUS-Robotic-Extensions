@@ -4171,8 +4171,8 @@
               "pollIntervalMs": {
                 "type": "number",
                 "default": 5000,
-                "minimum": 1000,
-                "description": "Interval used only while autoRefresh is on for this robot."
+                "minimum": 2000,
+                "description": "Interval used only while autoRefresh is on for this robot. At least 2000 ms."
               },
               "autoConnect": {
                 "type": "boolean",

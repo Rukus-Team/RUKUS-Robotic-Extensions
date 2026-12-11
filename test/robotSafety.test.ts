@@ -1,7 +1,8 @@
 /* robotSafety.test.ts - RUKUS Robotic Extensions
  * Robot safety: virtual or live by host, host-bound secrets, FANUC identity, the connect probe.
  * Created 2026-10-12 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - a held password is never stored (D16)
+ * Updates: 2026-12-11 Samuel Martinez - auto-refresh at least 2000 ms (D17)
+ *          2026-12-11 Samuel Martinez - a held password is never stored (D16)
  *          2026-12-11 Samuel Martinez - a 404 from the home page is the wrong Web port
  * Known issues: none
  */
@@ -12,12 +13,15 @@
  * Wired in by test/run.ts: `run(check)`.
  */
 import { targetKindOfHost, targetKindLabel } from '@core/live/targetKind';
+import { pollIntervalOf, MIN_POLL_MS } from '@core/live/types';
 import { getBoundSecret, storeBoundSecret, deleteBoundSecret, HeldSecrets } from '@core/live/boundSecrets';
 import { fanucIdentityMismatch, fanucExpectationOf } from '@core/live/fanucIdentity';
 import { parseControllerInfo } from '@core/live/parsers';
 import { probeAnswer, WrongWebPortError } from '@core/live/connectionHints';
 import { httpGet } from '@core/live/http';
 import * as http from 'node:http';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 /** SecretStorage over a Map: the calls boundSecrets.ts makes */
@@ -54,6 +58,15 @@ export async function run(check: (cond: unknown, msg: string) => void): Promise<
     let after: string | undefined = 'x';
     await held.hold('pw.R01', 'typed', async () => { throw new Error('refused'); }).catch(() => { after = held.get('pw.R01'); });
     check(after === undefined, 'a failed test drops the held password too');
+  }
+
+  // ---- auto-refresh is never faster than every 2 s (D17) ----
+  check(MIN_POLL_MS === 2000 && pollIntervalOf(1000) === 2000 && pollIntervalOf(500) === 2000 && pollIntervalOf('1500') === 2000, 'auto-refresh: an interval under 2000 ms becomes 2000 ms');
+  check(pollIntervalOf(5000) === 5000 && pollIntervalOf(undefined) === 5000 && pollIntervalOf('fast') === 5000 && pollIntervalOf(-1) === 5000 && pollIntervalOf(2500.4) === 2500, 'auto-refresh: a missing or bad interval is the 5 s default');
+  {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')) as { contributes: unknown };
+    const minima = [...JSON.stringify(pkg.contributes).matchAll(/"pollIntervalMs":\{[^{}]*"minimum":(\d+)/g)].map(m => +m[1]);
+    check(minima.length > 0 && minima.every(m => m >= MIN_POLL_MS), `package.json: every pollIntervalMs setting has a minimum of at least 2000 (${minima.join(', ')})`);
   }
 
   // ---- virtual or live ----

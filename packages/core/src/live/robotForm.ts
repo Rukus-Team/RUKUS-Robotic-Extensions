@@ -1,7 +1,8 @@
 /* robotForm.ts - RUKUS Robotic Extensions
  * Robot connection form webview.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - messages parsed (D12); Test uses the typed password in memory, only Save stores it (D16)
+ * Updates: 2026-12-11 Samuel Martinez - the refresh slider starts at 2 s (D17)
+ *          2026-12-11 Samuel Martinez - messages parsed (D12); Test uses the typed password in memory, only Save stores it (D16)
  *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
  * Known issues: none
  */
@@ -15,7 +16,7 @@
 import * as vscode from 'vscode';
 import type { Services } from '../services';
 import { RobotManager } from './robotManager';
-import type { RobotProfile } from './types';
+import { pollIntervalOf, MIN_POLL_MS, type RobotProfile } from './types';
 import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp, scriptTag } from '../webviewStyle';
 import { parseRobotFormMessage, type RobotFormMessage } from '../webviewMessages';
 import { connectionHint } from './connectionHints';
@@ -142,7 +143,7 @@ function toProfile(p: Record<string, string | number | boolean>): RobotProfile {
   return {
     name: String(p.name ?? '').trim(), host: String(p.host ?? '').trim(),
     httpPort: Number(p.httpPort) || 80, ftpPort: Number(p.ftpPort) || 21, ftpUser: String(p.ftpUser ?? ''),
-    device: String(p.device || 'MD:'), useFtp: !!p.useFtp, pollIntervalMs: Math.max(1000, Number(p.pollIntervalMs) || 5000),
+    device: String(p.device || 'MD:'), useFtp: !!p.useFtp, pollIntervalMs: pollIntervalOf(p.pollIntervalMs),
     autoConnect: !!p.autoConnect, autoRefresh: !!p.autoRefresh,
   };
 }
@@ -207,7 +208,7 @@ function html(nonce: string): string {
       <label>Device</label><input type="text" id="device" value="MD:">
       <label>Auto-connect</label><div><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="auto"> connect when VS Code opens</label><div class="help">Connecting only checks that the controller answers; it reads no data.</div></div>
       <label>Auto-refresh</label><div><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="autoRefresh"> keep re-reading what I have opened</label><div class="help">Off by default. The controller generates each diagnostic file on request, so this is continuous load on the robot for as long as VS Code is open.</div></div>
-      <label>Refresh every</label><div class="inline"><input type="range" id="poll" min="1000" max="30000" step="500" value="5000" style="flex:1"><span id="pollLabel">5.0 s</span></div>
+      <label>Refresh every</label><div class="inline"><input type="range" id="poll" min="${MIN_POLL_MS}" max="30000" step="500" value="5000" style="flex:1"><span id="pollLabel">5.0 s</span></div>
     </div>
     <div class="grid" id="kindGrid" style="display:none"></div>
     <div class="actions" id="kindActions" style="display:none"></div>

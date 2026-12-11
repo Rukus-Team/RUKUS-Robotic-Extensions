@@ -1,4 +1,23 @@
+/* types.ts - RUKUS Robotic Extensions
+ * Live-controller types shared by the read-only tier.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - pollIntervalOf: auto-refresh at least every 2000 ms (D17)
+ * Known issues: none
+ */
 /** Live-controller types shared by the read-only tier. */
+
+/**
+ * The shortest auto-refresh interval. Each tick makes the controller generate its .DG files;
+ * faster than this loads the controller's web server for nothing a person can read.
+ */
+export const MIN_POLL_MS = 2000;
+export const DEFAULT_POLL_MS = 5000;
+
+/** an auto-refresh interval from a setting, a form or a container file: a number, at least MIN_POLL_MS */
+export function pollIntervalOf(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.max(MIN_POLL_MS, Math.round(n)) : DEFAULT_POLL_MS;
+}
 
 export interface RobotProfile {
   /** display name, also the SecretStorage key and the fanuc:// authority */

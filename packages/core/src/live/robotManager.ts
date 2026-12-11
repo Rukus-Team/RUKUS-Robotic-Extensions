@@ -1,7 +1,8 @@
 /* robotManager.ts - RUKUS Robotic Extensions
  * Robot profiles, connections, snapshots and every read/write to a FANUC controller (HTTP and FTP sessions).
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - withHeldPassword: a password held in memory for the form's Test (D16)
+ * Updates: 2026-12-11 Samuel Martinez - auto-refresh interval at least 2000 ms from every source (D17)
+ *          2026-12-11 Samuel Martinez - withHeldPassword: a password held in memory for the form's Test (D16)
  *          2026-12-11 Samuel Martinez - the connect probe reports a 404 from the home page as the wrong Web port (D-205) instead of connecting
  *          2026-12-11 Samuel Martinez - one FTP login per Get / auto-refresh tick for every kind; LIST takes a pattern (LIST *.TP); readBinaryMany takes listing entries (their sizes) and a session already open; regions
  *          2026-12-11 Samuel Martinez - every device and file name is checked before it reaches an FTP command or HTTP path
@@ -30,7 +31,7 @@ import { isNoAnswer, isFtpAuthFailure, probeAnswer, WrongWebPortError } from './
 import { protocolOrder } from './protocol';
 import { config } from '../util';
 import { tcpOpen } from './netScan';
-import { FETCH_KINDS } from './types';
+import { FETCH_KINDS, pollIntervalOf } from './types';
 import type { RobotProfile, LiveSnapshot, ConnectionState, RemoteFile, FetchKind, ControllerOptionEntry, OptionHighlight, TransferProtocol, TransferSample } from './types';
 import type { CellControllerSpec } from '../robotContainers';
 import { upsertCellController, removeCellController } from '../robotContainers';
@@ -253,7 +254,7 @@ export class RobotManager implements vscode.Disposable {
       if (seen.has(name)) continue; seen.add(name);
       out.push({
         name, host: r.host.trim(), httpPort: Number(r.httpPort) || 80, ftpPort: Number(r.ftpPort) || 21, ftpUser: String(r.ftpUser ?? ''),
-        device: String(r.device || 'MD:'), useFtp: !!r.useFtp, pollIntervalMs: Math.max(1000, Number(r.pollIntervalMs) || 5000),
+        device: String(r.device || 'MD:'), useFtp: !!r.useFtp, pollIntervalMs: pollIntervalOf(r.pollIntervalMs),
         autoConnect: !!r.autoConnect, autoRefresh: !!r.autoRefresh,
       });
     }
@@ -352,7 +353,7 @@ export class RobotManager implements vscode.Disposable {
           useFtp: spec.useFtp ?? existing.profile.useFtp,
           autoConnect: spec.autoConnect ?? existing.profile.autoConnect,
           autoRefresh: spec.autoRefresh ?? existing.profile.autoRefresh,
-          pollIntervalMs: spec.pollIntervalMs ?? existing.profile.pollIntervalMs,
+          pollIntervalMs: pollIntervalOf(spec.pollIntervalMs ?? existing.profile.pollIntervalMs),
         };
         if (JSON.stringify(updated) !== JSON.stringify(existing.profile)) {
           existing.profile = updated;
@@ -370,7 +371,7 @@ export class RobotManager implements vscode.Disposable {
           useFtp: spec.useFtp ?? false,
           autoConnect: spec.autoConnect ?? false,
           autoRefresh: spec.autoRefresh ?? false,
-          pollIntervalMs: spec.pollIntervalMs ?? 5000,
+          pollIntervalMs: pollIntervalOf(spec.pollIntervalMs),
         };
         this.connections.set(name, { profile, source: 'workspace', state: 'disconnected', busy: false, traffic: { requests: 0, bytes: 0 } });
         changed = true;
@@ -766,10 +767,10 @@ export class RobotManager implements vscode.Disposable {
       try { await this.refresh(c.profile.name); }
       catch (e) { this.log(c.profile.name, `auto-refresh failed: ${errorDetail(e)}`); }
       finally {
-        if (c.state === 'connected' && c.profile.autoRefresh) c.timer = setTimeout(() => void tick(), Math.max(500, c.profile.pollIntervalMs - (Date.now() - started)));
+        if (c.state === 'connected' && c.profile.autoRefresh) c.timer = setTimeout(() => void tick(), Math.max(500, pollIntervalOf(c.profile.pollIntervalMs) - (Date.now() - started)));
       }
     };
-    c.timer = setTimeout(() => void tick(), c.profile.pollIntervalMs);
+    c.timer = setTimeout(() => void tick(), pollIntervalOf(c.profile.pollIntervalMs));
   }
   private stopAuto(c: RobotConnection) { if (c.timer) { clearTimeout(c.timer); c.timer = undefined; } }
 
