@@ -1,3 +1,9 @@
+/* index.ts - RUKUS Robotic Extensions
+ * The FANUC live commands: connect, Get, open/download robot files, backups, find robots.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - Open Robot File checks the file name it is given
+ * Known issues: none
+ */
 /**
  * Live (read-only, on-demand) tier wiring: robot manager, fanuc:// file system,
  * Robots view, running-line marker, commands.
@@ -30,6 +36,7 @@ import { createCellView, shownBrands } from '../views/sideBar';
 import { commandRegistrar } from '../commandBoundary';
 import { brandForFile } from '../brand';
 import type { FetchKind } from './types';
+import { isSafeFileName } from './remoteNames';
 
 export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotManager {
   const robots = new RobotManager(ctx, s.output, s.transfers);
@@ -395,6 +402,8 @@ export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotMa
       const pick = await vscode.window.showQuickPick(items, { placeHolder: `File on ${name} ${c.profile.device}`, matchOnDescription: true });
       if (!pick) return; file = pick.label;
     }
+    // a file name passed in (a webview, a command link) is checked like any outside text
+    if (typeof file !== 'string' || !isSafeFileName(file)) { void vscode.window.showWarningMessage(`"${String(file).slice(0, 80)}" is not a controller file name, so nothing was opened.`); return; }
     fs.invalidate(robotUri(name, c.profile.device, file));
     const doc = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Opening ${file} from ${name}` },

@@ -65,6 +65,7 @@ import { run as runVersionId } from './versionId.test';
 import { run as runRobotSafety } from './robotSafety.test';
 import { run as runReliability } from './reliability.test';
 import { run as runFtpFanuc } from './ftpFanuc.test';
+import { run as runRemoteNames } from './remoteNames.test';
 import { run as runContainersHardening } from './containersHardening.test';
 import { run as runSnapshotSync } from './snapshotSync.test';
 import { run as runTransferQueue } from './transferQueue.test';
@@ -1847,6 +1848,7 @@ if (backupDir) {
   await runRobotSafety(check);
   await runReliability(check);
   await runFtpFanuc(check);
+  runRemoteNames(check);
   await runContainersHardening(check);
   await runSnapshotSync(check);
 await runTransferQueue(check);

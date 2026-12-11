@@ -242,6 +242,7 @@ export class FtpClient {
   }
 
   async cwd(device: string): Promise<void> {
+    if (!/^[A-Za-z0-9]{1,8}:?$/.test(device)) throw new Error(`FTP CWD refused: "${JSON.stringify(device).slice(1, -1)}" is not a device name`);
     // FANUC accepts "CWD MD:" ; also try without the colon
     const r = await this.ctl.cmd(`CWD ${device}`);
     if (r.code >= 400) await this.ctl.expect(`CWD ${device.replace(/:$/, '')}`, c => c < 400);

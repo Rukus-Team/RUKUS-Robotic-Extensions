@@ -1,3 +1,9 @@
+/* robotManager.ts - RUKUS Robotic Extensions
+ * Robot profiles, connections, snapshots and every read/write to a FANUC controller (HTTP and FTP sessions).
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - every device and file name is checked before it reaches an FTP command or HTTP path
+ * Known issues: none
+ */
 /**
  * Robot profiles, connections and the ON-DEMAND fetch model.
  *
@@ -14,6 +20,7 @@ import { robotConnectionsEnabled } from '../experimental';
 import { httpGet, httpGetText, httpGetBinary, httpList, deviceToPath } from './http';
 import type { TransferHandle, TransferKind, TransferQueue, TransferVisibility } from '../transferQueue';
 import { FtpClient } from './ftp';
+import { checkRemoteName } from './remoteNames';
 import { robotUri } from './fs';
 import { parseControllerInfo, parseCurPos, parsePrgState, parseIoState } from './parsers';
 import { isNoAnswer, isFtpAuthFailure } from './connectionHints';
@@ -753,6 +760,9 @@ export class RobotManager implements vscode.Disposable {
   }
 
   private async openFtpSession(p: RobotProfile, device: string, fallback: boolean): Promise<{ session: TransferSession; loginMs: number }> {
+    checkRemoteName(device);
+    // every name goes into a command line: one a controller cannot have is refused before it is sent
+    const named = (f: string) => { checkRemoteName(device, f); return f; };
     const c = new FtpClient({ host: p.host, port: p.ftpPort, user: p.ftpUser, password: await this.getPassword(p.name, p.host) });
     const id = this.allocSessionId();
     const started = Date.now();
@@ -767,11 +777,11 @@ export class RobotManager implements vscode.Disposable {
     this.queue?.note(p.name, `ftp(s${id}): login ${p.host}:${p.ftpPort} (${loginMs} ms)`);
     const session: TransferSession = {
       protocol: 'ftp', fallback, device, id,
-      readText: async f => (await c.retrieveSized(f)).toString('latin1'),
-      readBinary: f => c.retrieveSized(f),
-      write: (f, d) => c.store(f, d),
+      readText: async f => (await c.retrieveSized(named(f))).toString('latin1'),
+      readBinary: f => c.retrieveSized(named(f)),
+      write: (f, d) => c.store(named(f), d),
       list: () => c.list(),
-      remove: f => c.delete(f),
+      remove: f => c.delete(named(f)),
       readMany: (files, onFile, isCancelled, signal) => c.retrieveMany(files, onFile, () => !!isCancelled?.() || !!signal?.aborted),
       close: async () => { try { await c.quit(); } finally { this.releaseSession(id); } },
     };
@@ -779,13 +789,15 @@ export class RobotManager implements vscode.Disposable {
   }
 
   private openHttpSession(p: RobotProfile, device: string, fallback: boolean): { session: TransferSession; loginMs: number } {
+    checkRemoteName(device);
+    const named = (f: string) => { checkRemoteName(device, f); return f; };
     const http = { host: p.host, port: p.httpPort };
     const id = this.allocSessionId();
     this.queue?.note(p.name, `http(s${id}): ${p.host}:${p.httpPort}`);
     const session: TransferSession = {
       protocol: 'http', fallback, device, id,
-      readText: f => httpGetText(http, device, f),
-      readBinary: f => httpGetBinary(http, device, f),
+      readText: async f => httpGetText(http, device, named(f)),
+      readBinary: async f => httpGetBinary(http, device, named(f)),
       write: async () => { throw new Error('The controller web server does not accept uploads; FTP is required.'); },
       list: () => httpList(http, device),
       remove: async () => { throw new Error('The controller web server does not delete files; FTP is required.'); },

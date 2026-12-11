@@ -1,3 +1,9 @@
+/* robotContainers.ts - RUKUS Robotic Extensions
+ * Robot containers: markers, classification, snapshots, compare normalization and the pre-push copy.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a push-backup.json whose file name is not a controller name is not read
+ * Known issues: none
+ */
 /**
  * Per-robot container types and helpers — pure, vscode-free.
  * This module imports only node builtins and the (equally pure) .va parser, so that test/run.ts
@@ -8,6 +14,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { robotNameFromFolder, folderDate, ROBOT_FOLDER_PATTERNS } from './backupFolders';
 import { looksLikeAnyBackup, isAnyBrandDataFile } from './brand';
+import { isSafeFileName } from './live/remoteNames';
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
@@ -1143,6 +1150,8 @@ export function readPushBackup(containerRoot: string, fileName?: string): { text
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(dir, 'push-backup.json'), 'utf8')) as PushBackupMeta;
     const file = fileName ?? meta.file;
+    // push-backup.json can come with a cloned repository: its file name is not trusted
+    if (!isSafeFileName(file) || !isSafeFileName(meta.file)) return undefined;
     return { text: fs.readFileSync(path.join(dir, file), 'latin1'), meta };
   } catch { return undefined; }
 }

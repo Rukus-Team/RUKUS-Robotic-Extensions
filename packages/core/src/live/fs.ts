@@ -1,3 +1,9 @@
+/* fs.ts - RUKUS Robotic Extensions
+ * Read-only file system for fanuc://<robot>/<DEVICE>/<FILE>: controller files opened and diffed in the editor.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a link whose device or file is not a controller name (line break, slash, ..) is not found
+ * Known issues: none
+ */
 /**
  * Read-only file system: fanuc://<robot>/<DEVICE>/<FILE>
  * Lets the editor open programs and dumps straight from the controller and diff them
@@ -5,6 +11,7 @@
  */
 import * as vscode from 'vscode';
 import type { RobotManager } from './robotManager';
+import { splitRobotPath } from './remoteNames';
 
 export const FANUC_SCHEME = 'fanuc';
 
@@ -18,16 +25,27 @@ const readTimes = new Map<string, number>();
 export function robotFileReadAt(uri: vscode.Uri): number | undefined { return readTimes.get(uri.toString()); }
 
 function split(uri: vscode.Uri): { robot: string; device: string; file?: string } {
-  const robot = decodeURIComponent(uri.authority);
-  const parts = uri.path.split('/').filter(Boolean);
-  return { robot, device: (parts[0] ?? 'MD') + ':', file: parts[1] };
+  const parsed = splitRobotPath(uri.authority, uri.path);
+  if (!parsed) throw vscode.FileSystemError.FileNotFound(uri);
+  return parsed;
 }
 
 export class RobotFileSystem implements vscode.FileSystemProvider {
+  //#region Fields
+
   private readonly _onDidChangeFile = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
   readonly onDidChangeFile = this._onDidChangeFile.event;
   private readonly cache = new Map<string, { at: number; data: Uint8Array }>();
+
+  //#endregion
+
+  //#region Constructor
+
   constructor(private robots: RobotManager) {}
+
+  //#endregion
+
+  //#region Methods
 
   watch(): vscode.Disposable { return new vscode.Disposable(() => {}); }
 
@@ -78,4 +96,6 @@ export class RobotFileSystem implements vscode.FileSystemProvider {
   writeFile(): void { throw vscode.FileSystemError.NoPermissions('Writing to the controller is not enabled in this version (see ROADMAP.md, write tier).'); }
   delete(): void { throw vscode.FileSystemError.NoPermissions('Controller files are read-only in this version.'); }
   rename(): void { throw vscode.FileSystemError.NoPermissions('Controller files are read-only in this version.'); }
+
+  //#endregion
 }
