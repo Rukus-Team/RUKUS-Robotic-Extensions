@@ -1,3 +1,9 @@
+/* providers.ts - RUKUS Robotic Extensions
+ * x
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - compile on save only in a trusted folder (D13)
+ * Known issues: none
+ */
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import { showKarelFlow } from '../tp/flowView';
@@ -614,7 +620,8 @@ function registerKarelDiagnostics(ctx: vscode.ExtensionContext, s: FanucServices
     vscode.workspace.onDidCloseTextDocument(d => { coll.delete(d.uri); ktransDiagnostics.delete(d.uri); }),
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('robotCode.karel')) { iniCache = undefined; supportCache = undefined; for (const d of vscode.workspace.textDocuments) run(d); } }),
     onDidChangeLintConfig(() => { for (const d of vscode.workspace.textDocuments) run(d); }),
-    vscode.workspace.onDidSaveTextDocument(d => { if (d.languageId === 'fanuc-karel' && config<boolean>('karel.compileOnSave', false, d)) void compileKarel(d, s); }),
+    // compile on save only in a trusted folder (compileKarel says why when asked by command)
+    vscode.workspace.onDidSaveTextDocument(d => { if (d.languageId === 'fanuc-karel' && vscode.workspace.isTrusted && config<boolean>('karel.compileOnSave', false, d)) void compileKarel(d, s); }),
   );
   for (const d of vscode.workspace.textDocuments) run(d);
 
