@@ -1,7 +1,8 @@
 /* ftpFanuc.test.ts - RUKUS Robotic Extensions
  * The FTP client against a stand-in FANUC FTP server on 127.0.0.1 that keeps the data connection open.
- * Created 2026-12-10 | Modified 2026-12-10
- * Updates: 2026-12-10 Samuel Martinez - transfers end on the 226 (RUKUS D-180); line breaks in commands are refused
+ * Created 2026-12-10 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - LIST *.TP
+ *          2026-12-10 Samuel Martinez - transfers end on the 226 (RUKUS D-180); line breaks in commands are refused
  * Known issues: none
  *
  * A FANUC controller says 226 on the control connection and leaves the data connection open for
@@ -94,6 +95,9 @@ export async function run(check: Check): Promise<void> {
 
     const listed = await timed(() => client.list());
     check(!listed.error && listed.ms < 3000 && listed.value?.length === 2, `LIST ends on the 226 while the data connection stays open: ${listed.value?.length ?? listed.error} entries in ${listed.ms} ms`);
+
+    const programs = await timed(() => client.list('*.TP'));
+    check(!programs.error && server.commands.includes('LIST *.TP'), `a program listing asks LIST *.TP (real sizes on a FANUC): ${programs.error ?? server.commands.filter(c => c.startsWith('LIST')).join(', ')}`);
 
     const sized = await timed(() => client.retrieveSized('MAIN.LS'));
     check(!sized.error && sized.ms < 3000 && sized.value?.equals(program), `RETR with SIZE ends at the length, every byte: ${sized.value?.length ?? sized.error} of ${program.length} in ${sized.ms} ms`);

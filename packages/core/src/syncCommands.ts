@@ -1,3 +1,9 @@
+/* syncCommands.ts - RUKUS Robotic Extensions
+ * The container sync commands: fetch, pull, compare a folder or a container with its robot.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - Fetch lists and reads in one FTP session (one login)
+ * Known issues: none
+ */
 /**
  * `robotCode.sync.*` - the git-shaped snapshot commands that do NOT write to the robot.
  *
@@ -226,35 +232,39 @@ async function fetchFileCommand(s: Services, arg?: unknown): Promise<void> {
   vscode.window.setStatusBarMessage(`$(cloud-download) Snapshot: ${target.fileName} fetched over ${proto}${res.changed ? ' (changed)' : ''} · just now`, 6000);
 }
 
+/**
+ * Fetch the controller files `test` picks into the snapshot. The listing and the reads share one
+ * session (one login): they used to be two.
+ */
 async function fetchMatching(s: Services, marker: RobotMarker, conn: RobotConnection, test: (name: string) => boolean, what: string): Promise<void> {
   const live = s.live;
   if (!live) return;
-  let listing;
+  let outcome: FetchOutcome | 'nothing' | undefined;
   try {
-    listing = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Listing ${conn.profile.device} on ${conn.profile.name}` },
-      () => live.listFiles(conn.profile, conn.profile.device, undefined, { bulk: true }));
+    outcome = await withContainerLock(marker, () => live.withTransfer(conn.profile.name,
+      { kind: 'fetch', label: `Fetch ${what} → ${conn.profile.name}` },
+      (signal, item) => vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `Fetching ${what} from ${conn.profile.name}`, cancellable: true },
+        (progress, token) => live.withSession(conn.profile, conn.profile.device, async (session): Promise<FetchOutcome | 'nothing'> => {
+          progress.report({ message: `Listing ${conn.profile.device}` });
+          const listing = await live.listFiles(conn.profile, conn.profile.device, session);
+          const names = listing.filter(f => !f.isDir && test(f.name)).map(f => f.name);
+          if (!names.length) return 'nothing';
+          const ac = new AbortController();
+          token.onCancellationRequested(() => ac.abort());
+          signal.addEventListener('abort', () => ac.abort(), { once: true });
+          progress.report({ message: `0/${names.length}` });
+          return fetchFilesFromRobot(s, marker, conn, names, {
+            onFile: (done, total, name) => { item.report(`${done}/${total} · ${name}`, done / total); progress.report({ increment: 100 / total, message: `${done}/${total} · ${name}` }); },
+            isCancelled: () => token.isCancellationRequested || signal.aborted,
+            signal: ac.signal,
+          }, listing, { session });
+        }, { bulk: true }))));
   } catch (e: unknown) {
     vscode.window.showWarningMessage(`Could not list ${conn.profile.device} on ${conn.profile.name}: ${e instanceof Error ? e.message : String(e)}`);
     return;
   }
-  const names = listing.filter(f => !f.isDir && test(f.name)).map(f => f.name);
-  if (!names.length) { vscode.window.showInformationMessage(`Nothing to fetch (${what}) from ${conn.profile.name}.`); return; }
-  const outcome: FetchOutcome | undefined = await withContainerLock(marker, () => live.withTransfer(conn.profile.name,
-    { kind: 'fetch', label: `Fetch ${what} → ${conn.profile.name}` },
-    (signal, item) => vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Fetching ${what} from ${conn.profile.name}`, cancellable: true },
-      (progress, token) => {
-        const ac = new AbortController();
-        token.onCancellationRequested(() => ac.abort());
-        signal.addEventListener('abort', () => ac.abort(), { once: true });
-        progress.report({ message: `0/${names.length}` });
-        return fetchFilesFromRobot(s, marker, conn, names, {
-          onFile: (done, total, name) => { item.report(`${done}/${total} · ${name}`, done / total); progress.report({ increment: 100 / total, message: `${done}/${total} · ${name}` }); },
-          isCancelled: () => token.isCancellationRequested || signal.aborted,
-          signal: ac.signal,
-        }, listing);
-      })));
+  if (outcome === 'nothing') { vscode.window.showInformationMessage(`Nothing to fetch (${what}) from ${conn.profile.name}.`); return; }
   if (!outcome) { vscode.window.setStatusBarMessage('$(circle-slash) Fetch removed from the queue', 5000); return; }
   await refreshAfterSync(s);
   reportOutcome(s, marker, conn, outcome, what);
@@ -501,7 +511,7 @@ async function fetchCompareAllCommand(s: Services, arg?: unknown): Promise<void>
         noteRobotCompare(info.uri.fsPath, { differs: !d.same, metadataOnly: d.metadataOnly, changed: d.changed + d.added + d.deleted });
         item.report(`${compared}/${byName.size} · ${name}`, compared / byName.size);
         progress.report({ message: `${compared}/${byName.size}` });
-      }, () => token.isCancellationRequested || signal.aborted, ac.signal).then(p => { proto = p; resolve(); }, () => resolve());
+      }, { isCancelled: () => token.isCancellationRequested || signal.aborted, signal: ac.signal }).then(p => { proto = p; resolve(); }, () => resolve());
       });
     })));
   comparedChanged.fire();

@@ -1,14 +1,15 @@
 /* remoteNames.test.ts - RUKUS Robotic Extensions
  * Controller device and file names from outside (fanuc:// links, webviews, push-backup.json, listings) are checked.
  * Created 2026-12-11 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - first version
+ * Updates: 2026-12-11 Samuel Martinez - listing helpers and the unchanged-file skip
+ *          2026-12-11 Samuel Martinez - first version
  * Known issues: none
  * Wired in by test/run.ts: `run(check)`.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { splitRobotPath, isSafeDevice, isSafeFileName, checkRemoteName, pathUnder } from '@core/live/remoteNames';
+import { splitRobotPath, isSafeDevice, isSafeFileName, checkRemoteName, pathUnder, refSizes, isBackgroundEdit, directoryEntries, listPatternFor, unchangedOnRobot } from '@core/live/remoteNames';
 import { recordPushBackup, readPushBackup, pushBackupPath } from '@core/robotContainers';
 
 type Check = (cond: unknown, msg: string) => void;
@@ -33,6 +34,18 @@ export function run(check: Check): void {
   const dest = path.join(os.tmpdir(), 'rre-dest');
   check(pathUnder(dest, 'MAIN.TP') === path.join(path.resolve(dest), 'MAIN.TP'), 'a listed name lands in the destination');
   check(['../evil.LS', '..', 'sub/x.LS', '/etc/passwd', 'C:\\x.LS'].every(n => pathUnder(dest, n) === undefined), 'a listed name never lands outside it');
+
+  // ---- listings: sizes, background-edit copies ----
+  const sizes = refSizes(['A.VA', { name: 'main.tp', size: 0 }, { name: 'NUMREG.VA', size: 1234 }, { name: 'X.DG' }]);
+  check(sizes.size === 1 && sizes.get('NUMREG.VA') === 1234, `a listing's 0 is not a size: ${JSON.stringify([...sizes])}`);
+  check(['-BCKEDT-.LS', '-BCKED8-.TP', '-bckedt-.tp'].every(isBackgroundEdit) && !['MAIN.TP', 'BCKEDT.TP', '-BCK.TP'].some(isBackgroundEdit), 'background-edit copies are told apart');
+  const shown = directoryEntries([{ name: 'MAIN.TP' }, { name: '-BCKEDT-.LS' }, { name: '../X.LS' }, { name: 'NUMREG.VA' }]).map(f => f.name);
+  check(JSON.stringify(shown) === '["MAIN.TP","NUMREG.VA"]', `a controller folder shows no background-edit copy and no unsafe name: ${JSON.stringify(shown)}`);
+  check(listPatternFor('main.tp') === '*.TP' && listPatternFor('NUMREG.VA') === '*.VA' && listPatternFor('NOEXT') === undefined, 'a program size comes from LIST *.<ext>');
+  // the unchanged-file skip: FANUC whole-folder listings say 0 for every program
+  check(!unchangedOnRobot({ size: 0 }, { size: 0 }, 'size') && !unchangedOnRobot({ size: 0, mtime: 5 }, { size: 0, mtime: 5 }, 'auto'), 'two zero sizes are not "unchanged" (a changed program was skipped)');
+  check(unchangedOnRobot({ size: 10 }, { size: 10 }, 'size') && unchangedOnRobot({ size: 10, mtime: 5 }, { size: 10, mtime: 5 }, 'size-time') && !unchangedOnRobot({ size: 10, mtime: 6 }, { size: 10, mtime: 5 }, 'size-time'), 'real sizes and dates still skip an unchanged file');
+  check(!unchangedOnRobot({ size: 10 }, { size: 10 }, 'never') && !unchangedOnRobot(undefined, { size: 10 }, 'auto') && unchangedOnRobot({ size: 10 }, { size: 10 }, 'auto'), 'never reads everything; auto without dates goes by size');
 
   // push-backup.json can come with a cloned repository
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rre-pushbackup-'));

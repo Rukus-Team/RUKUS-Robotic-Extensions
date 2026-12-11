@@ -1,7 +1,8 @@
 /* robotContainers.ts - RUKUS Robotic Extensions
  * Robot containers: markers, classification, snapshots, compare normalization and the pre-push copy.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - a push-backup.json whose file name is not a controller name is not read
+ * Updates: 2026-12-11 Samuel Martinez - writeSnapshotFile refuses a name that is not a controller file name (no ../ out of the snapshot)
+ *          2026-12-11 Samuel Martinez - a push-backup.json whose file name is not a controller name is not read
  * Known issues: none
  */
 /**
@@ -863,6 +864,9 @@ export function readSnapshotProgram(snapshotDir: string, name: string, kind: 'tp
  * left behind. Returns the snapshot-relative path actually written.
  */
 export function writeSnapshotFile(snapshotDir: string, relPath: string, data: Uint8Array | string): string {
+  // the name came from a controller listing: only plain names, and never outside the snapshot
+  const parts = relPath.split(/[\\/]/).filter(Boolean);
+  if (!parts.length || !parts.every(isSafeFileName)) throw new Error(`"${relPath.slice(0, 80)}" is not a controller file name; it was not written to the snapshot.`);
   const existing = findSnapshotFile(snapshotDir, relPath);
   const target = existing ?? path.join(snapshotDir, relPath.split(/[\\/]/).filter(Boolean).join(path.sep));
   fs.mkdirSync(path.dirname(target), { recursive: true });

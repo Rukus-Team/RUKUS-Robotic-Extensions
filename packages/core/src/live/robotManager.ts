@@ -1,7 +1,8 @@
 /* robotManager.ts - RUKUS Robotic Extensions
  * Robot profiles, connections, snapshots and every read/write to a FANUC controller (HTTP and FTP sessions).
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - every device and file name is checked before it reaches an FTP command or HTTP path
+ * Updates: 2026-12-11 Samuel Martinez - one FTP login per Get / auto-refresh tick for every kind; LIST takes a pattern (LIST *.TP); readBinaryMany takes listing entries (their sizes) and a session already open; regions
+ *          2026-12-11 Samuel Martinez - every device and file name is checked before it reaches an FTP command or HTTP path
  * Known issues: none
  */
 /**
@@ -19,8 +20,8 @@ import * as vscode from 'vscode';
 import { robotConnectionsEnabled } from '../experimental';
 import { httpGet, httpGetText, httpGetBinary, httpList, deviceToPath } from './http';
 import type { TransferHandle, TransferKind, TransferQueue, TransferVisibility } from '../transferQueue';
-import { FtpClient } from './ftp';
-import { checkRemoteName } from './remoteNames';
+import { FtpClient, globToRegExp } from './ftp';
+import { checkRemoteName, refName, refSizes, type RemoteRef } from './remoteNames';
 import { robotUri } from './fs';
 import { parseControllerInfo, parseCurPos, parsePrgState, parseIoState } from './parsers';
 import { isNoAnswer, isFtpAuthFailure } from './connectionHints';
@@ -77,10 +78,11 @@ export interface TransferSession {
   readText(file: string): Promise<string>;
   readBinary(file: string): Promise<Buffer>;
   write(file: string, data: Uint8Array): Promise<void>;
-  list(): Promise<RemoteFile[]>;
+  /** the device's files; `pattern` (`*.TP`) asks a FANUC for real sizes and dates */
+  list(pattern?: string): Promise<RemoteFile[]>;
   /** deletes one file on the device (FTP DELE); only the put-back after a refused program uses it */
   remove(file: string): Promise<void>;
-  readMany(files: string[], onFile: (name: string, result: { data: Uint8Array } | { error: string }, index: number) => void, isCancelled?: () => boolean, signal?: AbortSignal): Promise<void>;
+  readMany(files: readonly RemoteRef[], onFile: (name: string, result: { data: Uint8Array } | { error: string }, index: number) => void, isCancelled?: () => boolean, signal?: AbortSignal): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -156,6 +158,8 @@ export const FETCH_UNITS: Record<FetchKind, FetchUnit> = {
 export const REGISTER_KINDS: FetchKind[] = ['numregs', 'strregs', 'posregs'];
 
 export class RobotManager implements vscode.Disposable {
+  //#region Fields and Events
+
   private readonly _onDidChange = new vscode.EventEmitter<string | undefined>();
   /** fires with the robot name whose data changed (undefined = profile list changed) */
   readonly onDidChange = this._onDidChange.event;
@@ -180,6 +184,10 @@ export class RobotManager implements vscode.Disposable {
   /** ids of the sessions currently open; the smallest free id is reused (s1 when nothing is open) */
   private readonly activeSessions = new Set<number>();
 
+  //#endregion
+
+  //#region Session Ids
+
   private allocSessionId(): number {
     let id = 1;
     while (this.activeSessions.has(id)) id++;
@@ -188,8 +196,17 @@ export class RobotManager implements vscode.Disposable {
   }
 
   private releaseSession(id: number): void { this.activeSessions.delete(id); }
+
+  //#endregion
+
+  //#region Fields
+
   /** Resolves the cell.json root path for workspace-scoped controller storage. Set by Services. */
   cellRootResolver?: () => string | undefined;
+
+  //#endregion
+
+  //#region Lifetime
 
   constructor(private ctx: vscode.ExtensionContext, private output: vscode.OutputChannel, private queue?: TransferQueue) {
     this.loadProfiles();
@@ -204,6 +221,10 @@ export class RobotManager implements vscode.Disposable {
   }
 
   dispose() { for (const c of this.connections.values()) this.stopAuto(c); for (const d of this.disposables) d.dispose(); this._onDidChange.dispose(); this._onDidConnect.dispose(); }
+
+  //#endregion
+
+  //#region Profiles
 
   // ---- profiles ----
   /**
@@ -364,6 +385,10 @@ export class RobotManager implements vscode.Disposable {
   async setPassword(name: string, password: string, host = this.connections.get(name)?.profile.host): Promise<void> { await storeBoundSecret(this.ctx.secrets, secretKey(name), password, host); }
   async getPassword(name: string, host = this.connections.get(name)?.profile.host): Promise<string> { return (await getBoundSecret(this.ctx.secrets, secretKey(name), host)) ?? ''; }
 
+  //#endregion
+
+  //#region Identity
+
   // ---- identity ----
   /**
    * The controller a profile is tied to, by F number (fanucIdentity.ts): remembered from the first
@@ -414,6 +439,10 @@ export class RobotManager implements vscode.Disposable {
     if (mismatch) throw new Error(mismatch);
     if (c.snapshot) Object.assign(c.snapshot.info, stripEmpty(seen));
   }
+
+  //#endregion
+
+  //#region Connection
 
   // ---- connection ----
   /**
@@ -610,6 +639,10 @@ export class RobotManager implements vscode.Disposable {
     this._onDidChange.fire(c.profile.name);
   }
 
+  //#endregion
+
+  //#region On-demand Fetching
+
   // ---- on-demand fetching ----
   /** has this piece ever been fetched for this robot? */
   has(name: string, kind: FetchKind): boolean {
@@ -629,9 +662,32 @@ export class RobotManager implements vscode.Disposable {
     return result ?? [];
   }
 
+  /**
+   * One login for every kind asked for: without a session passed in, one is opened for the
+   * whole Get (or auto-refresh tick) - it used to be one login per file. A login that fails
+   * fails every kind, as each read would have.
+   */
   private async doFetch(name: string, kinds: FetchKind[], session?: TransferSession): Promise<FetchKind[]> {
     const c = this.connections.get(name);
     if (!c || c.state !== 'connected' || !c.snapshot) return kinds;
+    if (session) return this.fetchKinds(c, kinds, session);
+    try { return await this.withSession(c.profile, c.profile.device, s => this.fetchKinds(c, kinds, s)); }
+    catch (e) { return this.loginFailed(c, kinds, e); }
+  }
+
+  /** the session could not be opened: every kind failed with that reason */
+  private loginFailed(c: RobotConnection, kinds: FetchKind[], e: unknown): FetchKind[] {
+    const msg = errorDetail(e);
+    if (isNoAnswer(e)) { c.reachable = false; c.error = msg; c.pingedAt = Date.now(); }
+    for (const kind of kinds) c.snapshot?.errors.set(kind, msg);
+    this.log(c.profile.name, `Get: ${msg}`);
+    this._onDidChange.fire(c.profile.name);
+    return kinds;
+  }
+
+  private async fetchKinds(c: RobotConnection, kinds: FetchKind[], session: TransferSession): Promise<FetchKind[]> {
+    const name = c.profile.name;
+    if (!c.snapshot) return kinds;
     const failed: FetchKind[] = [];
     for (const kind of kinds) {
       const unit = FETCH_UNITS[kind];
@@ -708,6 +764,10 @@ export class RobotManager implements vscode.Disposable {
   }
   private stopAuto(c: RobotConnection) { if (c.timer) { clearTimeout(c.timer); c.timer = undefined; } }
 
+  //#endregion
+
+  //#region File Access
+
   // ---- file access (used by Get, the fanuc:// file system and backup pull) ----
   //
   // EVERY read from a controller goes through these three and the connect probe, and each
@@ -735,6 +795,10 @@ export class RobotManager implements vscode.Disposable {
 
   /** what this extension has asked of a robot since VS Code started */
   traffic(name: string): RobotTraffic | undefined { return this.connections.get(name)?.traffic; }
+
+  //#endregion
+
+  //#region Transfers
 
   // ---- transfers: one session per logical operation ----
 
@@ -780,9 +844,9 @@ export class RobotManager implements vscode.Disposable {
       readText: async f => (await c.retrieveSized(named(f))).toString('latin1'),
       readBinary: f => c.retrieveSized(named(f)),
       write: (f, d) => c.store(named(f), d),
-      list: () => c.list(),
+      list: pattern => c.list(pattern),
       remove: f => c.delete(named(f)),
-      readMany: (files, onFile, isCancelled, signal) => c.retrieveMany(files, onFile, () => !!isCancelled?.() || !!signal?.aborted),
+      readMany: (files, onFile, isCancelled, signal) => c.retrieveMany(files.map(refName), onFile, () => !!isCancelled?.() || !!signal?.aborted, refSizes(files)),
       close: async () => { try { await c.quit(); } finally { this.releaseSession(id); } },
     };
     return { session, loginMs };
@@ -799,12 +863,13 @@ export class RobotManager implements vscode.Disposable {
       readText: async f => httpGetText(http, device, named(f)),
       readBinary: async f => httpGetBinary(http, device, named(f)),
       write: async () => { throw new Error('The controller web server does not accept uploads; FTP is required.'); },
-      list: () => httpList(http, device),
+      list: async pattern => { const all = await httpList(http, device); return pattern ? all.filter(f => globToRegExp(pattern).test(f.name)) : all; },
       remove: async () => { throw new Error('The controller web server does not delete files; FTP is required.'); },
-      readMany: async (files, onFile, isCancelled, signal) => {
+      readMany: async (refs, onFile, isCancelled, signal) => {
+        const files = refs.map(refName);
         for (let i = 0; i < files.length; i++) {
           if (isCancelled?.() || signal?.aborted) return;
-          try { onFile(files[i], { data: await httpGetBinary(http, device, files[i], signal) }, i); }
+          try { onFile(files[i], { data: await httpGetBinary(http, device, named(files[i]), signal) }, i); }
           catch (e: any) { onFile(files[i], { error: e?.message ?? String(e) }, i); }
         }
       },
@@ -937,13 +1002,14 @@ export class RobotManager implements vscode.Disposable {
    * byte, so a backup is one session over FTP (or sequential GETs over HTTP).
    */
   async readBinaryMany(
-    p: RobotProfile, files: string[], device: string,
+    p: RobotProfile, files: readonly RemoteRef[], device: string,
     onFile: (name: string, result: { data: Uint8Array } | { error: string }, index: number) => void,
-    isCancelled: () => boolean = () => false,
-    signal?: AbortSignal,
+    opts: { isCancelled?: () => boolean; signal?: AbortSignal; session?: TransferSession } = {},
   ): Promise<TransferProtocol> {
     this.gate();
-    const opened = await this.openSession(p, device, { bulk: true });
+    const { isCancelled = () => false, signal } = opts;
+    // a caller that already listed in a session reads in it too: one login for both
+    const opened = opts.session ? { session: opts.session, loginMs: 0 } : await this.openSession(p, device, { bulk: true });
     const started = Date.now();
     const report: typeof onFile = (name, result, i) => {
       const bytes = 'data' in result ? result.data.length : 0;
@@ -953,9 +1019,14 @@ export class RobotManager implements vscode.Disposable {
       onFile(name, result, i);
     };
     try { await opened.session.readMany(files, report, isCancelled, signal); }
-    finally { await opened.session.close(); }
+    finally { if (!opts.session) await opened.session.close(); }
     return opened.session.protocol;
   }
+
+  //#endregion
+
+  //#region Device Listing
+
   // ---- the device listing, remembered ----
   //
   // Whoever lists a device (the Files panel, on Get) leaves the listing here, so a CALL in
@@ -967,8 +1038,8 @@ export class RobotManager implements vscode.Disposable {
   hasListing(name: string): boolean { return this.listings.has(name.toLowerCase()); }
   cachedFiles(name: string): RemoteFile[] | undefined { return this.listings.get(name.toLowerCase()); }
   private listingKey(name: string, device: string) { return `${name.toLowerCase()}|${device.toLowerCase()}`; }
-  cachedListing(name: string, device: string, maxAgeMs = 10_000): RemoteFile[] | undefined {
-    const hit = this.listingCache.get(this.listingKey(name, device));
+  cachedListing(name: string, device: string, maxAgeMs = 10_000, pattern?: string): RemoteFile[] | undefined {
+    const hit = this.listingCache.get(this.listingKey(name, device) + (pattern ? `|${pattern.toUpperCase()}` : ''));
     return hit && Date.now() - hit.at < maxAgeMs ? hit.files : undefined;
   }
   invalidateListing(name?: string) {
@@ -994,20 +1065,26 @@ export class RobotManager implements vscode.Disposable {
     return undefined;
   }
 
-  async listFiles(p: RobotProfile, device = p.device, session?: TransferSession, opts: { bulk?: boolean } = {}): Promise<RemoteFile[]> {
+  /** The device's files; `opts.pattern` (`*.TP`) lists only those, with the sizes and dates a whole-folder FANUC listing leaves at 0. */
+  async listFiles(p: RobotProfile, device = p.device, session?: TransferSession, opts: { bulk?: boolean; pattern?: string } = {}): Promise<RemoteFile[]> {
     this.gate();
     // Counted as one request even though httpList may read several index pages - the
     // interesting number is "how many times did we go and ask", and the bytes are exact.
-    this.count(p.name, `list ${device}`);
-    if (session) { this.noteFile(p, session, 'LIST', '', device); const files = await session.list(); this.listingCache.set(this.listingKey(p.name, device), { at: Date.now(), files }); return files; }
-    const opened = await this.openSession(p, device, { bulk: opts.bulk });
-    try {
-      this.noteFile(p, opened.session, 'LIST', '', device);
-      const files = await opened.session.list();
-      this.listingCache.set(this.listingKey(p.name, device), { at: Date.now(), files });
+    this.count(p.name, `list ${device}${opts.pattern ?? ''}`);
+    const key = this.listingKey(p.name, device) + (opts.pattern ? `|${opts.pattern.toUpperCase()}` : '');
+    const run = async (s: TransferSession) => {
+      this.noteFile(p, s, 'LIST', opts.pattern ?? '', device);
+      const files = await s.list(opts.pattern);
+      this.listingCache.set(key, { at: Date.now(), files });
       return files;
-    } finally { await opened.session.close(); }
+    };
+    if (session) return run(session);
+    return this.withSession(p, device, run, { bulk: opts.bulk });
   }
+
+  //#endregion
+
+  //#region Lookups
 
   // ---- lookups used by hovers / decorations ----
   /**
@@ -1042,6 +1119,8 @@ export class RobotManager implements vscode.Disposable {
   log(robot: string, msg: string) { this.output.appendLine(`[${new Date().toLocaleTimeString()}] [${robot}] ${msg}`); }
   /** bring the connection log to the front (an error's Open Output button) */
   showLog() { this.output.show(true); }
+
+  //#endregion
 }
 
 function identityKey(name: string) { return `robotCode.live.identity.${name}`; }

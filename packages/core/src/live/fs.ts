@@ -1,7 +1,8 @@
 /* fs.ts - RUKUS Robotic Extensions
  * Read-only file system for fanuc://<robot>/<DEVICE>/<FILE>: controller files opened and diffed in the editor.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - a link whose device or file is not a controller name (line break, slash, ..) is not found
+ * Updates: 2026-12-11 Samuel Martinez - stat takes a program's size from LIST *.<ext> (a whole-folder FANUC listing says 0); readDirectory uses the 10 s listing first and leaves out -BCK* background-edit copies
+ *          2026-12-11 Samuel Martinez - a link whose device or file is not a controller name (line break, slash, ..) is not found
  * Known issues: none
  */
 /**
@@ -11,7 +12,8 @@
  */
 import * as vscode from 'vscode';
 import type { RobotManager } from './robotManager';
-import { splitRobotPath } from './remoteNames';
+import { splitRobotPath, knownSize, directoryEntries, listPatternFor } from './remoteNames';
+import type { RemoteFile, RobotProfile } from './types';
 
 export const FANUC_SCHEME = 'fanuc';
 
@@ -52,12 +54,26 @@ export class RobotFileSystem implements vscode.FileSystemProvider {
   async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
     const { robot, device, file } = split(uri);
     if (!file) return { type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 };
-    // A stat must not cost a download: the recent listing already knows the size.
+    // A stat must not cost a download: a recent listing knows the size. A FANUC's whole-folder
+    // listing says 0 for every program, so a program's size comes from `LIST *.<ext>`.
     const c = this.conn(robot);
-    const listed = c ? this.robots.cachedListing(c.profile.name, device)?.find(f => !f.isDir && f.name.toUpperCase() === file.toUpperCase()) : undefined;
-    if (listed?.size !== undefined) return { type: vscode.FileType.File, ctime: 0, mtime: Date.now(), size: listed.size, permissions: vscode.FilePermission.Readonly };
+    const listed = c ? await this.listedSize(c.profile, device, file) : undefined;
+    if (listed) return { type: vscode.FileType.File, ctime: 0, mtime: listed.mtime ?? Date.now(), size: listed.size, permissions: vscode.FilePermission.Readonly };
     const data = await this.readFile(uri);
     return { type: vscode.FileType.File, ctime: 0, mtime: Date.now(), size: data.byteLength, permissions: vscode.FilePermission.Readonly };
+  }
+
+  /** the file's size (above 0) and date from the recent listing, else from a listing of its extension */
+  private async listedSize(p: RobotProfile, device: string, file: string): Promise<{ size: number; mtime?: number } | undefined> {
+    const find = (files: RemoteFile[] | undefined) => files?.find(f => !f.isDir && f.name.toUpperCase() === file.toUpperCase());
+    const known = (f: RemoteFile | undefined) => f && knownSize(f.size) !== undefined ? { size: f.size ?? 0, mtime: f.mtime } : undefined;
+    const recent = known(find(this.robots.cachedListing(p.name, device)));
+    if (recent) return recent;
+    const pattern = listPatternFor(file);
+    if (!pattern) return undefined;
+    const byPattern = this.robots.cachedListing(p.name, device, 10_000, pattern)
+      ?? await this.robots.listFiles(p, device, undefined, { pattern }).catch(() => undefined);
+    return known(find(byPattern));
   }
 
   /** URI authorities are lower-cased by VS Code, so match robot names case-insensitively */
@@ -67,8 +83,9 @@ export class RobotFileSystem implements vscode.FileSystemProvider {
     const { robot, device } = split(uri);
     const c = this.conn(robot);
     if (!c) throw vscode.FileSystemError.FileNotFound(uri);
-    const files = await this.robots.listFiles(c.profile, device);
-    return files.map(f => [f.name, f.isDir ? vscode.FileType.Directory : vscode.FileType.File]);
+    // a listing from the last 10 s is used as it is: opening a folder must not re-list the controller
+    const files = this.robots.cachedListing(c.profile.name, device) ?? await this.robots.listFiles(c.profile, device);
+    return directoryEntries(files).map(f => [f.name, f.isDir ? vscode.FileType.Directory : vscode.FileType.File]);
   }
 
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
