@@ -1,3 +1,9 @@
+/* pushSafety.test.ts - RUKUS Robotic Extensions
+ * Push safety: put-back after a refused upload, ERRALL refusal reading, the mock robot's STOR.
+ * Created 2026-11-07 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a put-back write is never retried
+ * Known issues: none
+ */
 /**
  * A refused program upload (VS Code button test 2026-11-07, items 12, 14, 15; ROBOGUIDE V9.40).
  *  - 14: a refused .LS took the old program off the robot and left -TMPASC-.LS/.TP. The robot's
@@ -19,7 +25,7 @@ import { parseTp } from '@fanuc/tp/parser';
 import { tpChecks, missingOperand } from '@fanuc/tp/checks';
 import {
   compiledForm, onRobot, leftovers, toDelete, putBackOrder, putBackAfterRefusal, refusalFromAlarms, parseRefusal, refusalSummary, refusedWords,
-  type KeptCopy, type PutBackIo,
+  sessionFallbackIo, type KeptCopy, type PutBackIo, type SessionIo,
 } from '@fanuc/live/putBack';
 import { startMockRobot } from './mockRobot.mjs';
 
@@ -134,6 +140,31 @@ function listTpFiles(root: string, out: string[] = [], depth = 0): string[] {
 }
 
 export async function runAsync(check: Check): Promise<void> {
+  // ---- a put-back's write is never retried on a fresh session ----
+  {
+    const calls: string[] = [];
+    const fake = (name: string, fails: boolean): SessionIo => ({
+      list: async () => { calls.push(`${name}:list`); if (fails) throw new Error('out of step'); return ['A.TP']; },
+      readText: async f => { calls.push(`${name}:read ${f}`); if (fails) throw new Error('out of step'); return 'text'; },
+      write: async f => { calls.push(`${name}:write ${f}`); if (fails) throw new Error('FTP STOR failed: 426'); },
+      remove: async f => { calls.push(`${name}:remove ${f}`); if (fails) throw new Error('FTP DELE failed: 426'); },
+      close: async () => { calls.push(`${name}:close`); },
+    });
+    let opened = 0;
+    const io = sessionFallbackIo(fake('first', true), async () => { opened++; return fake('fresh', false); });
+    let writeError = '';
+    try { await io.write('RKEDIT.TP', new Uint8Array([1])); } catch (e) { writeError = e instanceof Error ? e.message : String(e); }
+    let removeError = '';
+    try { await io.remove?.('-TMPASC-.TP'); } catch (e) { removeError = e instanceof Error ? e.message : String(e); }
+    check(/STOR failed/.test(writeError) && /DELE failed/.test(removeError) && opened === 0 && !calls.some(c => c.startsWith('fresh:')),
+      `a failed write or delete is reported, not sent again on a fresh session: ${calls.join(', ')}`);
+    const names = await io.list();
+    check(names.join() === 'A.TP' && opened === 1 && calls.includes('fresh:list'), `a failed read still moves to a fresh session: ${calls.join(', ')}`);
+    await io.write('RKEDIT.TP', new Uint8Array([1]));
+    await io.close();
+    check(calls.filter(c => c === 'fresh:write RKEDIT.TP').length === 1 && calls.includes('fresh:close') && !calls.includes('first:close'), `a later write runs once on the session in use; close ends only the fresh one: ${calls.join(', ')}`);
+  }
+
   // ---------- 12: an operator with nothing after it ----------
   const flagged = [
     'R[1:Edit test]=', 'R[1]= ', 'PR[1,2]=PR[1,2]+', 'R[1]=R[2]*', 'R[3]=(R[1]-)', 'IF R[1]= ,JMP LBL[1]', 'IF R[1]>,JMP LBL[1]',

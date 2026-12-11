@@ -1,3 +1,9 @@
+/* putBack.ts - RUKUS Robotic Extensions
+ * After a refused upload: keep, put back and clean up the robot's program (from RUKUS's TransferPutBack).
+ * Created 2026-11-07 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - sessionFallbackIo: reads move to a fresh session, a write or delete is never retried
+ * Known issues: none
+ */
 /**
  * A program the controller refused must not leave the robot without it. Seen on ROBOGUIDE V9.40
  * (2026-11-07): RKEDIT.LS with an undefined instruction on line 23 was refused (ASBN-092,
@@ -64,6 +70,39 @@ export interface PutBackIo {
   write(file: string, data: Uint8Array): Promise<void>;
   /** deletes one file; absent where the transport cannot */
   remove?(file: string): Promise<void>;
+}
+
+/** One FTP session's files, as the put-back reaches them. */
+export interface SessionIo {
+  list(): Promise<string[]>;
+  write(file: string, data: Uint8Array): Promise<void>;
+  remove(file: string): Promise<void>;
+  readText(file: string): Promise<string>;
+  close(): Promise<void>;
+}
+
+/**
+ * The put-back's files on `first`, moving to a session from `openFresh` once a READ on the
+ * current one fails (a refusal can leave the FTP session out of step). A write or a delete runs
+ * once, on whichever session is current, and its failure goes to the caller: a write is never
+ * retried without a new user decision (one write gate, engineering standards). close() ends the
+ * fresh session, not `first` (its owner closes it).
+ */
+export function sessionFallbackIo(first: SessionIo, openFresh: () => Promise<SessionIo>): PutBackIo & { readText(file: string): Promise<string>; close(): Promise<void> } {
+  let fresh: SessionIo | undefined;
+  const read = async <T>(fn: (s: SessionIo) => Promise<T>): Promise<T> => {
+    if (!fresh) { try { return await fn(first); } catch { /* read again on a fresh session below */ } }
+    fresh ??= await openFresh();
+    return fn(fresh);
+  };
+  const once = <T>(fn: (s: SessionIo) => Promise<T>): Promise<T> => fn(fresh ?? first);
+  return {
+    list: () => read(x => x.list()),
+    readText: file => read(x => x.readText(file)),
+    write: (file, data) => once(x => x.write(file, data)),
+    remove: file => once(x => x.remove(file)),
+    close: async () => { if (fresh) await fresh.close().catch(() => undefined); },
+  };
 }
 
 export interface PutBackResult {

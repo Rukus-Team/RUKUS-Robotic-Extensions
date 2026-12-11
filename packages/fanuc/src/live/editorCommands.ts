@@ -1,3 +1,9 @@
+/* editorCommands.ts - RUKUS Robotic Extensions
+ * FANUC editor commands on a live robot: push, restore, teach, put-back after a refusal.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - the put-back no longer retries a failed write or delete on a fresh session (sessionFallbackIo)
+ * Known issues: none
+ */
 /**
  * Commands that put the open editor and a controller in the same room.
  *
@@ -40,7 +46,7 @@ import { historyStamp, ROBOT_DIR, SNAPSHOT_HISTORY_DIR, type VerbatimDiff, type 
 import { ORDER_FILE, ASCII_UPLOAD, ASCII_PROGRAM_LOADER, readControllerOptions, canLoadAscii } from './controllerOptions';
 import { commandRegistrar } from '@core/commandBoundary';
 import { sendFileRefusal } from './sendFile';
-import { compiledForm, onRobot, putBackAfterRefusal, refusalFromAlarms, refusedWords, type KeptCopy, type PutBackIo, type PutBackResult, type Refusal } from './putBack';
+import { compiledForm, onRobot, putBackAfterRefusal, refusalFromAlarms, refusedWords, sessionFallbackIo, type KeptCopy, type PutBackIo, type PutBackResult, type Refusal, type SessionIo } from './putBack';
 
 export function registerEditorCommands(ctx: vscode.ExtensionContext, s: FanucServices, robots: RobotManager) {
   const reg = commandRegistrar(ctx, s.output);
@@ -903,23 +909,20 @@ function pruneKept(robotDir: string, n: number): void {
 }
 
 /**
- * The robot's files for a put-back: this session first, and when it fails (a refusal can leave
- * the FTP session out of step) a fresh write session for the rest. close() ends the fresh one.
+ * The robot's files for a put-back, on this session and - once a READ on it fails (a refusal can
+ * leave the FTP session out of step) - on a fresh one. A write or a delete is never retried
+ * (sessionFallbackIo): its failure is reported, and putting the program back is then the user's
+ * next command. close() ends the fresh session.
  */
 function putBackIo(robots: RobotManager, p: RobotProfile, session: TransferSession): PutBackIo & { readText(file: string): Promise<string>; close(): Promise<void> } {
-  let fresh: TransferSession | undefined;
-  const on = async <T>(fn: (s: TransferSession) => Promise<T>): Promise<T> => {
-    if (!fresh) { try { return await fn(session); } catch { /* retried on a fresh session below */ } }
-    fresh ??= (await robots.openSession(p, p.device, { write: true })).session;
-    return fn(fresh);
-  };
-  return {
-    list: () => on(async x => (await x.list()).filter(f => !f.isDir).map(f => f.name)),
-    write: (file, data) => on(x => robots.writeBinary(p, file, data, p.device, x)),
-    remove: file => on(x => x.remove(file)),
-    readText: file => on(x => robots.readText(p, file, p.device, x)),
-    close: async () => { if (fresh) await fresh.close().catch(() => undefined); },
-  };
+  const io = (x: TransferSession): SessionIo => ({
+    list: async () => (await x.list()).filter(f => !f.isDir).map(f => f.name),
+    write: (file, data) => robots.writeBinary(p, file, data, p.device, x),
+    remove: file => x.remove(file),
+    readText: file => robots.readText(p, file, p.device, x),
+    close: () => x.close(),
+  });
+  return sessionFallbackIo(io(session), async () => io((await robots.openSession(p, p.device, { write: true })).session));
 }
 
 /** A send the controller did not take, with what was done about it. */

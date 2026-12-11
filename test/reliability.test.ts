@@ -1,3 +1,9 @@
+/* reliability.test.ts - RUKUS Robotic Extensions
+ * Reliability: webview CSP, contrast, RWS deadlines, size caps, cancel, resend after reset.
+ * Created 2026-10-12 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a write on a reset RWS connection is not resent
+ * Known issues: none
+ */
 /**
  * Reliability and UX fixes (2026-10-11): how a caught failure becomes log text, which failures
  * the process-wide rejection hook keeps, and the RWS client's deadline, size cap and cancel
@@ -10,7 +16,7 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { errorMessage, errorDetail, isOwnFailure, commandFailure } from '@core/errors';
-import { RwsClient, rwsDeadlineMs } from '@abb/rws/client';
+import { RwsClient, rwsDeadlineMs, resendsAfterReset } from '@abb/rws/client';
 import { withCsp, webviewCsp, webviewNonce, ACTIVATE_JS } from '@core/webviewStyle';
 
 function walkTs(dir: string, out: string[] = []): string[] {
@@ -158,6 +164,37 @@ async function runRws(check: (cond: unknown, msg: string) => void): Promise<void
     check((await c.bytes('/ok')).toString() === 'fine', 'RWS: the client works again after a cancel');
   } finally {
     for (const t of trickles) clearInterval(t);
+    server.closeAllConnections();
+    await new Promise<void>(r => server.close(() => r()));
+  }
+  await runRwsNoWriteResend(check);
+}
+
+/** A kept-alive connection the controller resets: a GET is sent again, a write never is. */
+async function runRwsNoWriteResend(check: (cond: unknown, msg: string) => void): Promise<void> {
+  check(resendsAfterReset('GET') && resendsAfterReset('HEAD') && !['POST', 'PUT', 'DELETE'].some(resendsAfterReset), 'only a read is resent after a reset');
+  const seen: string[] = [];
+  let resetNext = false;
+  const server = http.createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    // the controller drops the kept-alive connection on this request (as one closed while idle)
+    if (resetNext) { resetNext = false; req.socket.destroy(); return; }
+    res.writeHead(204); res.end();
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as AddressInfo).port;
+  const client = new RwsClient({ host: '127.0.0.1', port, user: 'u', password: 'p', timeoutMs: 1000 });
+  try {
+    await client.bytes('/rw/system');          // opens the kept-alive connection
+    resetNext = true;
+    const writeError = await rejection(client.setSpeedRatio(50));
+    const posts = seen.filter(s => s.startsWith('POST')).length;
+    check(!!writeError && posts === 1, `a write on a reset connection is reported, not sent again: ${writeError}; ${seen.join(', ')}`);
+    await client.bytes('/rw/system');          // a kept-alive connection again
+    resetNext = true;
+    const read = await rejection(client.bytes('/rw/system'));
+    check(read === undefined && seen.filter(s => s === 'GET /rw/system').length === 4, `a read on a reset connection is sent once more: ${read ?? 'ok'}; ${seen.join(', ')}`);
+  } finally {
     server.closeAllConnections();
     await new Promise<void>(r => server.close(() => r()));
   }
