@@ -1,7 +1,8 @@
 /* reliability.test.ts - RUKUS Robotic Extensions
  * Reliability: webview CSP, contrast, RWS deadlines, size caps, cancel, resend after reset.
  * Created 2026-10-12 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - a write on a reset RWS connection is not resent
+ * Updates: 2026-12-11 Samuel Martinez - a <script> injected through the data gets no nonce
+ *          2026-12-11 Samuel Martinez - a write on a reset RWS connection is not resent
  * Known issues: none
  */
 /**
@@ -17,7 +18,7 @@ import * as path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { errorMessage, errorDetail, isOwnFailure, commandFailure } from '@core/errors';
 import { RwsClient, rwsDeadlineMs, resendsAfterReset } from '@abb/rws/client';
-import { withCsp, webviewCsp, webviewNonce, ACTIVATE_JS } from '@core/webviewStyle';
+import { withCsp, webviewCsp, webviewNonce, scriptTag, ACTIVATE_JS } from '@core/webviewStyle';
 
 function walkTs(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -29,14 +30,19 @@ function walkTs(dir: string, out: string[] = []): string[] {
 
 function runCsp(check: (cond: unknown, msg: string) => void): void {
   const src = 'vscode-webview://abc';
-  const page = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>b{}</style></head><body><script>go()</script><SCRIPT type="module">x()</SCRIPT><scripts-are-not-this></scripts-are-not-this></body></html>';
+  const page = (n: string) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>b{}</style></head><body>${scriptTag(n)}go()</script><scripts-are-not-this></scripts-are-not-this></body></html>`;
   const out = withCsp(page, src, 'N0nce+/=');
   check(out.startsWith('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy"'), 'withCsp: the policy is the first thing in <head>');
   check(out.includes(`script-src 'nonce-N0nce+/='`) && out.includes(`default-src 'none'`) && out.includes(`style-src ${src} 'unsafe-inline'`) && out.includes(`img-src ${src} data:`) && out.includes(`font-src ${src}`), `withCsp: the policy lists what a page may load (${webviewCsp(src, 'N0nce+/=')})`);
-  check(out.includes('<script nonce="N0nce+/=">go()') && out.includes('<script nonce="N0nce+/=" type="module">x()'), 'withCsp: every <script> carries the nonce, any case');
-  check(out.includes('<scripts-are-not-this>'), 'withCsp: only real <script> tags are touched');
-  check(withCsp('<p>x</p>', src, 'n').startsWith('<meta http-equiv="Content-Security-Policy"'), 'withCsp: a page without <head> still gets the policy');
-  check(withCsp('<!DOCTYPE html><p>x</p>', src, 'n').startsWith('<!DOCTYPE html><meta'), 'withCsp: ...after the doctype, so the page stays in standards mode');
+  check(out.includes('<script nonce="N0nce+/=">go()'), 'withCsp: the template\'s own script carries the nonce');
+  check(out.includes('<scripts-are-not-this>'), 'withCsp: other tags are left alone');
+  // A program, controller or file name that carries a <script> into the data must not get the nonce
+  const injected = '<script>steal()</script><SCRIPT type="module">x()</SCRIPT>';
+  const withData = withCsp(n => `<!DOCTYPE html><html><head></head><body><p>${injected}</p>${scriptTag(n)}go()</script></body></html>`, src, 'N0nce');
+  check(withData.includes(`<p>${injected}</p>`) && (withData.match(/nonce="N0nce"/g) ?? []).length === 1, `withCsp: a <script> injected through the data gets no nonce (${withData.slice(0, 300)})`);
+  check(withCsp(() => '<p>x</p>', src, 'n').startsWith('<meta http-equiv="Content-Security-Policy"'), 'withCsp: a page without <head> still gets the policy');
+  check(withCsp(() => '<!DOCTYPE html><p>x</p>', src, 'n').startsWith('<!DOCTYPE html><meta'), 'withCsp: ...after the doctype, so the page stays in standards mode');
+  check(scriptTag('a"b') === '<script nonce="a&quot;b">', 'scriptTag: the nonce is quoted safely');
   check(webviewNonce() !== webviewNonce() && /^[A-Za-z0-9+/]{22}==$/.test(webviewNonce()), 'webviewNonce: a fresh 128-bit base64 nonce each time');
 
   // ---- keyboard access (the client script, against a stand-in element) ----
@@ -87,6 +93,7 @@ function runCsp(check: (cond: unknown, msg: string) => void): void {
     check(/localResourceRoots: \[\]/.test(text), `${rel}: a webview loads no local files (localResourceRoots: [])`);
     const handler = /<[a-z][^<>]*\son(?:click|change|input|keydown|keyup|submit|load|dblclick|mouse\w+|focus|blur|wheel)\s*=/i.exec(text);
     check(!handler, `${rel}: no inline event handler attributes${handler ? ` (${handler[0].slice(0, 60)})` : ''}`);
+    check(!/^\s*<script>/m.test(text), `${rel}: the page's scripts open with scriptTag(nonce), not a bare <script>`);
   }
 }
 

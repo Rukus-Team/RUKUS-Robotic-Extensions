@@ -1,3 +1,9 @@
+/* dashboard.ts - RUKUS Robotic Extensions
+ * The ABB controller page webview.
+ * Created 2026-10-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The ABB controller page: the FANUC robot page's look (core/live/dashboard.ts) with an ABB
  * controller's contents - state, RAPID tasks and their pointers, the controller and its options,
@@ -10,7 +16,7 @@
  * each asks before it changes the controller (Stop does not ask).
  */
 import * as vscode from 'vscode';
-import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp, scriptTag } from '@core/webviewStyle';
 import { escapeHtml } from '@core/util';
 import { ROBOT_PAGE_CSS } from '@core/live/dashboard';
 import type { AbbControllers, AbbConnection } from './controllers';
@@ -39,7 +45,7 @@ export function openAbbPage(ctx: vscode.ExtensionContext, ctrls: AbbControllers,
     panels.set(name, panel);
     panel.onDidDispose(() => panels.delete(name));
     ctx.subscriptions.push(panel);
-    panel.webview.html = withCsp(html(name), panel.webview.cspSource);
+    panel.webview.html = withCsp(n => html(name, n), panel.webview.cspSource);
     const push = () => { const c = ctrls.get(name); if (panel && c) void panel.webview.postMessage({ type: 'state', state: { ...serialize(c), mine: ctrls.holdsAccess(name) } }); };
     const sub = ctrls.onDidChange(n => { if (!n || n === name) push(); });
     panel.onDidDispose(() => sub.dispose());
@@ -114,7 +120,7 @@ function serialize(c: AbbConnection) {
   };
 }
 
-function html(name: string): string {
+function html(name: string, nonce: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
 ${ROBOT_PAGE_CSS}
   .pill.motoron, .pill.running, .pill.AUTO { --pill: var(--ok) } .pill.motoroff, .pill.stopped { --pill: var(--muted) } .pill.guardstop, .pill.emergencystop, .pill.emergencystopreset { --pill: var(--bad) } .pill.MANR, .pill.MANF { --pill: var(--warn) }
@@ -142,7 +148,7 @@ ${ROBOT_PAGE_CSS}
   </div>
 </div>
 <div id="body"><div class="rc-empty" role="status"><b>Not connected</b><p>Press Connect to start.</p></div></div>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   const folded = new Set((vscode.getState() || {}).folded || []);
 ${ACTIVATE_JS}

@@ -1,3 +1,9 @@
+/* robotForm.ts - RUKUS Robotic Extensions
+ * Robot connection form webview.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * Robot connection form: one webview to add, edit, test and remove robot profiles.
  *
@@ -9,7 +15,7 @@ import * as vscode from 'vscode';
 import type { Services } from '../services';
 import { RobotManager } from './robotManager';
 import type { RobotProfile } from './types';
-import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp } from '../webviewStyle';
+import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp, scriptTag } from '../webviewStyle';
 import { connectionHint } from './connectionHints';
 import { parseControllerInfo } from './parsers';
 import { connectionKind, connectionKinds, onDidChangeConnectionKinds, type ConnectionKind } from './connectionKinds';
@@ -75,7 +81,7 @@ export function openRobotForm(ctx: vscode.ExtensionContext, s: Services, robots:
       } catch (e: any) { await panel!.webview.postMessage({ type: 'error', text: e?.message ?? String(e) }); }
     });
   }
-  panel.webview.html = withCsp(html(), panel.webview.cspSource);
+  panel.webview.html = withCsp(html, panel.webview.cspSource);
   panel.reveal();
   if (editName || brand) void panel.webview.postMessage(state(initial));
 }
@@ -139,7 +145,7 @@ function hintFor(err: string, p: RobotProfile): string {
   return connectionHint(err, p) ?? 'See the RUKUS Robotic Extensions output channel for the full log.';
 }
 
-function html(): string {
+function html(nonce: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
   body { padding: 14px 18px }
   h1 { font-size: 16px; margin: 0 0 12px } h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .75; margin: 16px 0 8px }
@@ -200,7 +206,7 @@ function html(): string {
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
 ${ACTIVATE_JS}
   const $ = id => document.getElementById(id);

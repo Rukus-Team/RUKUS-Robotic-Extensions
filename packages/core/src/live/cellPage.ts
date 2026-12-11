@@ -1,3 +1,9 @@
+/* cellPage.ts - RUKUS Robotic Extensions
+ * The Cell page webview.
+ * Created 2026-11-06 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The Cell page: one webview for the whole cell - its controllers, its robots, the settings that
  * make sync and writes possible, and the RUKUS link. It is the GUI counterpart to editing
@@ -16,7 +22,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Services } from '../services';
 import { config } from '../util';
-import { withCsp } from '../webviewStyle';
+import { withCsp, scriptTag } from '../webviewStyle';
 import {
   CELL_DIR, underPath, upsertCellController, removeCellController,
   ROBOT_DIR, ROBOT_JSON, type RobotMarker,
@@ -102,7 +108,7 @@ export function openCellPage(s: Services, arg?: string | vscode.Uri): void {
       case 'unlink': await s.rukus?.unlinkCell(rootNow); post(); break;
     }
   });
-  panel.webview.html = withCsp(html(), panel.webview.cspSource);
+  panel.webview.html = withCsp(html, panel.webview.cspSource);
 }
 
 function resolveCellRoot(s: Services, arg?: string | vscode.Uri): string | undefined {
@@ -261,7 +267,7 @@ async function linkCell(s: Services, cellRoot: string): Promise<void> {
 
 // ── HTML: a static shell; `state` messages redraw it ────────────────────────
 
-function html(): string {
+function html(nonce: string): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <style>
@@ -287,7 +293,7 @@ function html(): string {
   code { background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 2px; }
 </style></head><body>
 <div id="app"></div>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let state = null;

@@ -1,3 +1,9 @@
+/* editLineForm.ts - RUKUS Robotic Extensions
+ * The Edit Line form webview.
+ * Created 2026-12-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The Edit Line form (Sam, 2026-12-08: as RUKUS's D-209, "like how abb can do it"): one webview for a TP motion line -
  * motion type, P or PR with number and comment, the point's values, speed with the units the motion type takes,
@@ -8,7 +14,7 @@
  */
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { WEBVIEW_BASE_CSS, withCsp } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, withCsp, scriptTag } from '@core/webviewStyle';
 import type { FanucServices } from '../services';
 import { parseMotionLine, motionLineText, motionLineProblem, unitsFor, KNOWN_OPTIONS, type MotionLine } from './motionLine';
 import { pointValues, planEditLine, type PointValues } from './editLine';
@@ -39,7 +45,7 @@ export function openEditLine(s: FanucServices, ed: vscode.TextEditor, docLine: n
     else if (msg.type === 'cancel') page.dispose();
     else if (msg.type === 'apply') await apply(page, doc, { docLine, version, original, values }, msg);
   });
-  page.webview.html = withCsp(html(), page.webview.cspSource);
+  page.webview.html = withCsp(html, page.webview.cspSource);
 }
 
 /** The line as the page says it now: each part checked and bounded; what is not right stays as it was. */
@@ -82,7 +88,7 @@ async function apply(page: vscode.WebviewPanel, doc: vscode.TextDocument, at: Op
 }
 
 /** The page: built from the data the extension posts, with textContent only (no HTML from the file or the robot). */
-function html(): string {
+function html(nonce: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
   body { padding: 14px 18px; max-width: 760px }
   h2 { font-size: 15px; margin: 0 0 8px }
@@ -108,7 +114,7 @@ function html(): string {
   <label>Options<input id="options" style="width: 100%; box-sizing: border-box"></label>
   <div class="problem" id="problem" role="alert"></div>
   <div class="actions"><button id="cancel">Cancel</button><button class="primary" id="apply">Apply To Line</button></div>
-  <script>
+  ${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   const $ = id => document.getElementById(id);
   let state = { type: 'J', kind: 'P', term: 'FINE' }, unitKeep = '', options = [];

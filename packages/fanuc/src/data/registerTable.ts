@@ -1,7 +1,13 @@
+/* registerTable.ts - RUKUS Robotic Extensions
+ * Register table webview.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 import * as vscode from 'vscode';
 import { FanucServices } from '../services';
 import { escapeHtml } from '@core/util';
-import { WEBVIEW_BASE_CSS, emptyState, withCsp } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, emptyState, withCsp, scriptTag } from '@core/webviewStyle';
 import { findUses } from '@core/views/findUses';
 import type { Dataset } from './dataStore';
 import { describePayload, ualmSeverityName } from './vaParser';
@@ -34,9 +40,9 @@ export function openRegisterTable(ctx: vscode.ExtensionContext, s: FanucServices
     panel.webview.onDidReceiveMessage((m: { find?: { kind: string; index: number; folder: string }; copy?: string; robot?: string }) => {
       if (m.find) void findUses(m.find.kind, m.find.index, m.find.folder);
       if (m.copy) void vscode.env.clipboard.writeText(m.copy);
-      if (m.robot !== undefined) { current = m.robot; if (panel) panel.webview.html = withCsp(render(s), panel.webview.cspSource); }
+      if (m.robot !== undefined) { current = m.robot; if (panel) panel.webview.html = withCsp(n => render(s, n), panel.webview.cspSource); }
     });
-    const sub = s.data.onDidChange(() => { if (panel) panel.webview.html = withCsp(render(s), panel.webview.cspSource); });
+    const sub = s.data.onDidChange(() => { if (panel) panel.webview.html = withCsp(n => render(s, n), panel.webview.cspSource); });
     panel.onDidDispose(() => sub.dispose());
     ctx.subscriptions.push(panel);
   }
@@ -44,11 +50,11 @@ export function openRegisterTable(ctx: vscode.ExtensionContext, s: FanucServices
   const active = vscode.window.activeTextEditor?.document.uri;
   const ds = active ? s.data.dataset(active) : undefined;
   if (ds) current = ds.folder;
-  panel.webview.html = withCsp(render(s), panel.webview.cspSource);
+  panel.webview.html = withCsp(n => render(s, n), panel.webview.cspSource);
   panel.reveal();
 }
 
-function render(s: FanucServices): string {
+function render(s: FanucServices, nonce: string): string {
   const all = s.data.datasets.filter(d => d.size > 0);
   const d: Dataset | undefined = all.find(x => x.folder === current) ?? all[0];
   if (d) current = d.folder;
@@ -104,7 +110,7 @@ ${d ? `<div class="bar">${robotSel}<input id="q" type="search" placeholder="Filt
 <div class="keys">↓ from the filter into the list · ↑ ↓ Home End PgUp PgDn move · Enter copy · Shift+Enter find uses · Esc back to the filter · ← → on the tabs</div>${tables}`
   : emptyState('No controller data loaded', 'Add a backup folder to load register comments, frames, and macros.', '<a href="command:robotCode.data.addBackupFolder">Add Backup Folder</a>')}
 <ul>${sources}</ul>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   const folder = ${JSON.stringify(d?.folder ?? '')};
   const q = document.getElementById('q');

@@ -1,3 +1,9 @@
+/* dashboard.ts - RUKUS Robotic Extensions
+ * The robot page webview.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The robot page: one webview per robot - status, running task, position, tasks, I/O
  * and registers.
@@ -17,7 +23,7 @@ import { fmtCart } from './parsers';
 import { openRobotForm } from './robotForm';
 import { findUses } from '../views/findUses';
 import { config, escapeHtml } from '../util';
-import { WEBVIEW_BASE_CSS, LIST_LIMIT_JS, ACTIVATE_JS, withCsp } from '../webviewStyle';
+import { WEBVIEW_BASE_CSS, LIST_LIMIT_JS, ACTIVATE_JS, withCsp, scriptTag } from '../webviewStyle';
 
 const panels = new Map<string, vscode.WebviewPanel>();
 
@@ -28,7 +34,7 @@ export function openDashboard(ctx: vscode.ExtensionContext, s: Services, robots:
     panels.set(name, panel);
     panel.onDidDispose(() => panels.delete(name));
     ctx.subscriptions.push(panel);
-    panel.webview.html = withCsp(html(name), panel.webview.cspSource);
+    panel.webview.html = withCsp(n => html(name, n), panel.webview.cspSource);
 
     const push = () => { const c = robots.get(name); if (panel && c) void panel.webview.postMessage({ type: 'state', state: serialize(c) }); };
 
@@ -140,7 +146,7 @@ export const ROBOT_PAGE_CSS = `  :root { --ok: var(--vscode-testing-iconPassed, 
   .note { color: var(--muted); font-size: 11.5px; margin-top: 10px }
 `;
 
-function html(name: string): string {
+function html(name: string, nonce: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
 ${ROBOT_PAGE_CSS}</style></head><body>
 <div class="head">
@@ -161,7 +167,7 @@ ${ROBOT_PAGE_CSS}</style></head><body>
   </div>
 </div>
 <div id="body"><div class="rc-empty" role="status"><b>Not connected</b><p>Press Connect to start.</p></div></div>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   const folded = new Set((vscode.getState() || {}).folded || []);
 ${LIST_LIMIT_JS}

@@ -1,10 +1,16 @@
+/* knowledgeView.ts - RUKUS Robotic Extensions
+ * The Knowledge side-bar view.
+ * Created 2026-11-14 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The Knowledge view (side bar, under the robot views): what kind of program is being written
  * and the rules of that kind, the program checked against them, and building blocks that go in
  * at the caret. The content is tp/knowledge.ts; this is only the page and its wiring.
  */
 import * as vscode from 'vscode';
-import { WEBVIEW_BASE_CSS, withCsp } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, withCsp, scriptTag } from '@core/webviewStyle';
 import { viewDeclared, debounce } from '@core/util';
 import type { FanucServices } from '../services';
 import { PROGRAM_KINDS, BLOCKS, programKind, kindOfProgram, kindFindings, blockFits, blockPreview, type ProgramKindId, type Block } from '../tp/knowledge';
@@ -170,7 +176,7 @@ class KnowledgeView implements vscode.WebviewViewProvider {
     const others = PROGRAM_KINDS.filter(k => k.id !== kind).map(k => `<details><summary>${esc(k.label)}</summary><p class="sum">${esc(k.summary)}</p>${rulesOf(k.id)}</details>`).join('');
 
     view.description = doc ? name : undefined;
-    view.webview.html = withCsp(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
+    view.webview.html = withCsp(nonce => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
       body { padding: 8px 12px 16px; background: transparent; line-height: 1.45 }
       select { width: 100%; box-sizing: border-box }
       h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 6px; color: var(--rc-muted); font-weight: 600 }
@@ -200,7 +206,7 @@ class KnowledgeView implements vscode.WebviewViewProvider {
       ${rulesOf(kind)}
       <h3>The other kinds</h3>
       ${others}
-      <script>
+      ${scriptTag(nonce)}
         const vscode = acquireVsCodeApi();
         document.getElementById('kind').addEventListener('change', e => vscode.postMessage({ type: 'kind', kind: e.target.value }));
         document.getElementById('group').addEventListener('change', e => vscode.postMessage({ type: 'group', group: e.target.value }));

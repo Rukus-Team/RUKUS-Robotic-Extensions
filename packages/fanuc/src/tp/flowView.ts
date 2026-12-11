@@ -1,3 +1,9 @@
+/* flowView.ts - RUKUS Robotic Extensions
+ * Program Flow webview.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * Program Flow webview: layered flowchart of one TP program with click-to-reveal,
  * pan/zoom and Mermaid export.
@@ -66,10 +72,10 @@ function openFlow(key: string, name: string, doc: vscode.TextDocument, build: (d
       }
       if (m.save) await saveFlow(m.save, build(doc), name, doc.uri);
     });
-    const sub = vscode.workspace.onDidChangeTextDocument(e => { if (e.document.uri.toString() === doc.uri.toString() && panels.get(key) === panel) panel!.webview.html = withCsp(render(build(e.document), name), panel!.webview.cspSource); });
+    const sub = vscode.workspace.onDidChangeTextDocument(e => { if (e.document.uri.toString() === doc.uri.toString() && panels.get(key) === panel) panel!.webview.html = withCsp(n => render(build(e.document), name, false, n), panel!.webview.cspSource); });
     panel.onDidDispose(() => sub.dispose());
   }
-  panel.webview.html = withCsp(render(build(doc), name), panel.webview.cspSource);
+  panel.webview.html = withCsp(n => render(build(doc), name, false, n), panel.webview.cspSource);
   panel.reveal(vscode.ViewColumn.Beside, true);
 }
 
