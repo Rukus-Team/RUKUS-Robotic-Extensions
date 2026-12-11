@@ -1,7 +1,8 @@
 /* dashboard.ts - RUKUS Robotic Extensions
  * The ABB controller page webview.
  * Created 2026-10-08 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Updates: 2026-12-11 Samuel Martinez - webview messages are parsed and bounded before use (D12)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
  * Known issues: none
  */
 /**
@@ -17,6 +18,7 @@
  */
 import * as vscode from 'vscode';
 import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp, scriptTag } from '@core/webviewStyle';
+import { parseAbbPageMessage } from '@core/webviewMessages';
 import { escapeHtml } from '@core/util';
 import { ROBOT_PAGE_CSS } from '@core/live/dashboard';
 import type { AbbControllers, AbbConnection } from './controllers';
@@ -50,7 +52,9 @@ export function openAbbPage(ctx: vscode.ExtensionContext, ctrls: AbbControllers,
     const sub = ctrls.onDidChange(n => { if (!n || n === name) push(); });
     panel.onDidDispose(() => sub.dispose());
     const read = async (fn: () => Promise<unknown>) => { try { await fn(); } catch (e: any) { void vscode.window.showErrorMessage(`ABB ${name}: ${e?.message ?? e}`); } };
-    panel.webview.onDidReceiveMessage(async (m: any) => {
+    panel.webview.onDidReceiveMessage(async (raw: unknown) => {
+      const m = parseAbbPageMessage(raw);
+      if (!m) return; // not a message this page sends: dropped
       switch (m.type) {
         case 'ready': push(); break;
         case 'connect': await vscode.commands.executeCommand('robotCode.abb.connect', name); break;
@@ -74,7 +78,7 @@ export function openAbbPage(ctx: vscode.ExtensionContext, ctrls: AbbControllers,
           break;
         }
         case 'pointer': {
-          const p = ctrls.get(name)?.snapshot.pointers?.get(m.task)?.[m.which as 'program' | 'motion'];
+          const p = ctrls.get(name)?.snapshot.pointers?.get(m.task)?.[m.which];
           if (p) await vscode.commands.executeCommand('robotCode.abb.openPointer', p, name, m.task);
           break;
         }

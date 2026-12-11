@@ -1,7 +1,8 @@
 /* dashboard.ts - RUKUS Robotic Extensions
  * The robot page webview.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Updates: 2026-12-11 Samuel Martinez - webview messages are parsed and bounded before use (D12)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
  * Known issues: none
  */
 /**
@@ -24,6 +25,7 @@ import { openRobotForm } from './robotForm';
 import { findUses } from '../views/findUses';
 import { config, escapeHtml } from '../util';
 import { WEBVIEW_BASE_CSS, LIST_LIMIT_JS, ACTIVATE_JS, withCsp, scriptTag } from '../webviewStyle';
+import { parseDashboardMessage } from '../webviewMessages';
 
 const panels = new Map<string, vscode.WebviewPanel>();
 
@@ -43,7 +45,9 @@ export function openDashboard(ctx: vscode.ExtensionContext, s: Services, robots:
     const sub = robots.onDidChange(n => { if (!n || n === name) push(); });
     panel.onDidDispose(() => sub.dispose());
 
-    panel.webview.onDidReceiveMessage(async (m: any) => {
+    panel.webview.onDidReceiveMessage(async (raw: unknown) => {
+      const m = parseDashboardMessage(raw);
+      if (!m) return; // not a message this page sends: dropped
       switch (m.type) {
         case 'ready': push(); break;
         case 'connect': await vscode.commands.executeCommand('robotCode.live.connect', name); break;
@@ -61,7 +65,7 @@ export function openDashboard(ctx: vscode.ExtensionContext, s: Services, robots:
         case 'backup': await vscode.commands.executeCommand('robotCode.live.pullBackup', name); break;
         case 'snapshot': await vscode.commands.executeCommand('robotCode.data.snapshotFromRobot', name); break;
         case 'compare': await vscode.commands.executeCommand('robotCode.live.compareWithRobot'); break;
-        case 'openFile': await vscode.commands.executeCommand('robotCode.live.openRobotFile', name, m.file); break;
+        case 'openFile': await vscode.commands.executeCommand('robotCode.live.openRobotFile', name); break;
         case 'registers': await vscode.commands.executeCommand('robotCode.data.openRegisterTable'); break;
         case 'taskLine': await vscode.commands.executeCommand('robotCode.live.openTaskLine', name, m.program, m.line, m.kind); break;
         case 'findUses': await findUses(m.kind, m.index); break;

@@ -1,13 +1,15 @@
 /* registerTable.ts - RUKUS Robotic Extensions
  * Register table webview.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Updates: 2026-12-11 Samuel Martinez - webview messages are parsed and bounded before use (D12)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
  * Known issues: none
  */
 import * as vscode from 'vscode';
 import { FanucServices } from '../services';
 import { escapeHtml } from '@core/util';
 import { WEBVIEW_BASE_CSS, emptyState, withCsp, scriptTag } from '@core/webviewStyle';
+import { parseRegisterTableMessage } from '@core/webviewMessages';
 import { findUses } from '@core/views/findUses';
 import type { Dataset } from './dataStore';
 import { describePayload, ualmSeverityName } from './vaParser';
@@ -37,7 +39,9 @@ export function openRegisterTable(ctx: vscode.ExtensionContext, s: FanucServices
   if (!panel) {
     panel = vscode.window.createWebviewPanel('robotCode.registerTable', 'Registers & I/O', vscode.ViewColumn.Beside, { enableScripts: true, localResourceRoots: [], retainContextWhenHidden: true });
     panel.onDidDispose(() => { panel = undefined; });
-    panel.webview.onDidReceiveMessage((m: { find?: { kind: string; index: number; folder: string }; copy?: string; robot?: string }) => {
+    panel.webview.onDidReceiveMessage((raw: unknown) => {
+      const m = parseRegisterTableMessage(raw);
+      if (!m) return; // not a message this page sends: dropped
       if (m.find) void findUses(m.find.kind, m.find.index, m.find.folder);
       if (m.copy) void vscode.env.clipboard.writeText(m.copy);
       if (m.robot !== undefined) { current = m.robot; if (panel) panel.webview.html = withCsp(n => render(s, n), panel.webview.cspSource); }

@@ -1,3 +1,9 @@
+/* boundSecrets.ts - RUKUS Robotic Extensions
+ * Secrets bound to the host they were saved for.
+ * Created 2026-10-12 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - HeldSecrets: a secret held in memory for one operation, never stored (D16)
+ * Known issues: none
+ */
 /**
  * Secrets kept for a controller profile (an FTP or RWS password, a station PIN) are bound to the
  * host they were saved for. Profiles are found by name, and a workspace can define a profile of
@@ -32,4 +38,20 @@ export async function storeBoundSecret(secrets: vscode.SecretStorage, key: strin
 export async function deleteBoundSecret(secrets: vscode.SecretStorage, key: string): Promise<void> {
   await secrets.delete(key);
   await secrets.delete(hostKey(key));
+}
+
+/**
+ * Secrets held in memory for the length of one operation and never stored: the connection
+ * form's Test uses the password typed in the form, and only Save puts it in the secret store.
+ * A held secret wins over a stored one for its key while the operation runs.
+ */
+export class HeldSecrets {
+  private readonly held = new Map<string, string>();
+
+  get(key: string): string | undefined { return this.held.get(key); }
+
+  async hold<T>(key: string, value: string, run: () => Promise<T>): Promise<T> {
+    this.held.set(key, value);
+    try { return await run(); } finally { this.held.delete(key); }
+  }
 }

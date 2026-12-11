@@ -1,7 +1,8 @@
 /* robotSafety.test.ts - RUKUS Robotic Extensions
  * Robot safety: virtual or live by host, host-bound secrets, FANUC identity, the connect probe.
  * Created 2026-10-12 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - a 404 from the home page is the wrong Web port
+ * Updates: 2026-12-11 Samuel Martinez - a held password is never stored (D16)
+ *          2026-12-11 Samuel Martinez - a 404 from the home page is the wrong Web port
  * Known issues: none
  */
 /**
@@ -11,7 +12,7 @@
  * Wired in by test/run.ts: `run(check)`.
  */
 import { targetKindOfHost, targetKindLabel } from '@core/live/targetKind';
-import { getBoundSecret, storeBoundSecret, deleteBoundSecret } from '@core/live/boundSecrets';
+import { getBoundSecret, storeBoundSecret, deleteBoundSecret, HeldSecrets } from '@core/live/boundSecrets';
 import { fanucIdentityMismatch, fanucExpectationOf } from '@core/live/fanucIdentity';
 import { parseControllerInfo } from '@core/live/parsers';
 import { probeAnswer, WrongWebPortError } from '@core/live/connectionHints';
@@ -42,6 +43,18 @@ export async function run(check: (cond: unknown, msg: string) => void): Promise<
       `a web server that answers 404 for the home page is reported as the wrong Web port: ${verdict?.message}`);
   } finally { await new Promise<void>(r => server.close(() => r())); }
   check(probeAnswer(200, 'h', 80) === undefined && probeAnswer(302, 'h', 80) === undefined && /HTTP 503/.test(probeAnswer(503, 'h', 80)?.message ?? ''), 'any other answer is a web server up; 5xx is a fault');
+
+  // ---- the connection form's Test uses the typed password in memory; only Save stores it (D16) ----
+  {
+    const store = memorySecrets();
+    const held = new HeldSecrets();
+    let during: string | undefined;
+    await held.hold('pw.R01', 'typed', async () => { during = held.get('pw.R01'); });
+    check(during === 'typed' && held.get('pw.R01') === undefined && store.map.size === 0, 'a held password is there while the test runs, gone after, and never stored');
+    let after: string | undefined = 'x';
+    await held.hold('pw.R01', 'typed', async () => { throw new Error('refused'); }).catch(() => { after = held.get('pw.R01'); });
+    check(after === undefined, 'a failed test drops the held password too');
+  }
 
   // ---- virtual or live ----
   check(['127.0.0.1', '127.0.0.3', 'localhost', 'LOCALHOST', '::1', '[::1]', ' 127.0.0.2 '].every(h => targetKindOfHost(h) === 'virtual'), 'loopback hosts (ROBOGUIDE / RobotStudio on this PC) are virtual');

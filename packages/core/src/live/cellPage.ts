@@ -1,7 +1,8 @@
 /* cellPage.ts - RUKUS Robotic Extensions
  * The Cell page webview.
  * Created 2026-11-06 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Updates: 2026-12-11 Samuel Martinez - webview messages are parsed and bounded before use (D12)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
  * Known issues: none
  */
 /**
@@ -23,6 +24,7 @@ import * as path from 'node:path';
 import type { Services } from '../services';
 import { config } from '../util';
 import { withCsp, scriptTag } from '../webviewStyle';
+import { parseCellPageMessage } from '../webviewMessages';
 import {
   CELL_DIR, underPath, upsertCellController, removeCellController,
   ROBOT_DIR, ROBOT_JSON, type RobotMarker,
@@ -81,14 +83,17 @@ export function openCellPage(s: Services, arg?: string | vscode.Uri): void {
   });
   const post = () => { if (panel && panelRoot) void panel.webview.postMessage({ type: 'state', state: state(s, panelRoot) }); };
   panel.onDidDispose(() => { panel = undefined; panelRoot = undefined; });
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  panel.webview.onDidReceiveMessage(async (raw: unknown) => {
     const rootNow = panelRoot;
     if (!rootNow) return;
-    switch (m?.type) {
+    // only the toggles the page shows can be changed from it
+    const m = parseCellPageMessage(raw, state(s, rootNow).toggles.map(t => t.key));
+    if (!m) return; // not a message this page sends: dropped
+    switch (m.type) {
       case 'ready': post(); break;
       case 'refresh': post(); break;
       case 'setting':
-        await vscode.workspace.getConfiguration('robotCode').update(m.key, !!m.value, m.scope === 'machine' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace);
+        await vscode.workspace.getConfiguration('robotCode').update(m.key, m.value, m.scope === 'machine' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace);
         post();
         break;
       case 'initCell': await vscode.commands.executeCommand('robotCode.containers.initCell'); post(); break;

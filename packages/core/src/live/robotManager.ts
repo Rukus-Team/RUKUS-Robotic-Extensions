@@ -1,7 +1,8 @@
 /* robotManager.ts - RUKUS Robotic Extensions
  * Robot profiles, connections, snapshots and every read/write to a FANUC controller (HTTP and FTP sessions).
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - the connect probe reports a 404 from the home page as the wrong Web port (D-205) instead of connecting
+ * Updates: 2026-12-11 Samuel Martinez - withHeldPassword: a password held in memory for the form's Test (D16)
+ *          2026-12-11 Samuel Martinez - the connect probe reports a 404 from the home page as the wrong Web port (D-205) instead of connecting
  *          2026-12-11 Samuel Martinez - one FTP login per Get / auto-refresh tick for every kind; LIST takes a pattern (LIST *.TP); readBinaryMany takes listing entries (their sizes) and a session already open; regions
  *          2026-12-11 Samuel Martinez - every device and file name is checked before it reaches an FTP command or HTTP path
  * Known issues: none
@@ -33,7 +34,7 @@ import { FETCH_KINDS } from './types';
 import type { RobotProfile, LiveSnapshot, ConnectionState, RemoteFile, FetchKind, ControllerOptionEntry, OptionHighlight, TransferProtocol, TransferSample } from './types';
 import type { CellControllerSpec } from '../robotContainers';
 import { upsertCellController, removeCellController } from '../robotContainers';
-import { getBoundSecret, storeBoundSecret, deleteBoundSecret } from './boundSecrets';
+import { getBoundSecret, storeBoundSecret, deleteBoundSecret, HeldSecrets } from './boundSecrets';
 import { fanucIdentityMismatch, fanucExpectationOf, type ExpectedFanuc } from './fanucIdentity';
 import type { ControllerInfo } from './types';
 import { errorDetail } from '../errors';
@@ -384,7 +385,12 @@ export class RobotManager implements vscode.Disposable {
 
   // the password comes back only for the host it was saved for (boundSecrets.ts); another host gets none
   async setPassword(name: string, password: string, host = this.connections.get(name)?.profile.host): Promise<void> { await storeBoundSecret(this.ctx.secrets, secretKey(name), password, host); }
-  async getPassword(name: string, host = this.connections.get(name)?.profile.host): Promise<string> { return (await getBoundSecret(this.ctx.secrets, secretKey(name), host)) ?? ''; }
+  async getPassword(name: string, host = this.connections.get(name)?.profile.host): Promise<string> {
+    return this.heldPasswords.get(secretKey(name)) ?? (await getBoundSecret(this.ctx.secrets, secretKey(name), host)) ?? '';
+  }
+  /** run `fn` with `password` for `name` held in memory only (the form's Test); nothing is stored */
+  withHeldPassword<T>(name: string, password: string, fn: () => Promise<T>): Promise<T> { return this.heldPasswords.hold(secretKey(name), password, fn); }
+  private readonly heldPasswords = new HeldSecrets();
 
   //#endregion
 

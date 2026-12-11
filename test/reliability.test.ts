@@ -1,7 +1,8 @@
 /* reliability.test.ts - RUKUS Robotic Extensions
  * Reliability: webview CSP, contrast, RWS deadlines, size caps, cancel, resend after reset.
  * Created 2026-10-12 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - a <script> injected through the data gets no nonce
+ * Updates: 2026-12-11 Samuel Martinez - no webview message handler takes any
+ *          2026-12-11 Samuel Martinez - a <script> injected through the data gets no nonce
  *          2026-12-11 Samuel Martinez - a write on a reset RWS connection is not resent
  * Known issues: none
  */
@@ -93,6 +94,7 @@ function runCsp(check: (cond: unknown, msg: string) => void): void {
     check(/localResourceRoots: \[\]/.test(text), `${rel}: a webview loads no local files (localResourceRoots: [])`);
     const handler = /<[a-z][^<>]*\son(?:click|change|input|keydown|keyup|submit|load|dblclick|mouse\w+|focus|blur|wheel)\s*=/i.exec(text);
     check(!handler, `${rel}: no inline event handler attributes${handler ? ` (${handler[0].slice(0, 60)})` : ''}`);
+    check(!/onDidReceiveMessage\(\s*(?:async\s*)?\(\w+: any\)/.test(text), `${rel}: webview messages are parsed, not taken as any`);
     check(!/^\s*<script>/m.test(text), `${rel}: the page's scripts open with scriptTag(nonce), not a bare <script>`);
   }
 }
