@@ -1,7 +1,8 @@
 /* robotContainers.ts - RUKUS Robotic Extensions
  * Robot containers: markers, classification, snapshots, compare normalization and the pre-push copy.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - writeSnapshotFile refuses a name that is not a controller file name (no ../ out of the snapshot)
+ * Updates: 2026-12-11 Samuel Martinez - attrib +h runs from an argument list in the background with a timeout (D15)
+ *          2026-12-11 Samuel Martinez - writeSnapshotFile refuses a name that is not a controller file name (no ../ out of the snapshot)
  *          2026-12-11 Samuel Martinez - a push-backup.json whose file name is not a controller name is not read
  * Known issues: none
  */
@@ -10,6 +11,7 @@
  * This module imports only node builtins and the (equally pure) .va parser, so that test/run.ts
  * can import it directly without pulling in vscode (which fails outside the extension host).
  */
+import { runProcess } from './runProcess';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -1294,9 +1296,9 @@ export function removeCellController(
  * On Unix, dot-prefixed directories are hidden by convention in file explorers.
  */
 function hideDir(dir: string): void {
-  if (process.platform === 'win32') {
-    try { require('child_process').execSync(`attrib +h "${dir}"`, { stdio: 'ignore' }); } catch { /* best effort */ }
-  }
+  // an argument list, not a command string (a folder name with a quote cannot become a command),
+  // in the background with a timeout: the caller never waits on it, and it is best effort
+  if (process.platform === 'win32') void runProcess('attrib', ['+h', dir], { timeoutMs: 5000 });
 }
 
 // ── Backup folders: recognising them, and finding a robot's ────────────────────────────────

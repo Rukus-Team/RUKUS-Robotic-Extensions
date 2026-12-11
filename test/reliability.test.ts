@@ -1,7 +1,8 @@
 /* reliability.test.ts - RUKUS Robotic Extensions
  * Reliability: webview CSP, contrast, RWS deadlines, size caps, cancel, resend after reset.
  * Created 2026-10-12 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - no webview message handler takes any
+ * Updates: 2026-12-11 Samuel Martinez - no process is started from a command string
+ *          2026-12-11 Samuel Martinez - no webview message handler takes any
  *          2026-12-11 Samuel Martinez - a <script> injected through the data gets no nonce
  *          2026-12-11 Samuel Martinez - a write on a reset RWS connection is not resent
  * Known issues: none
@@ -88,6 +89,9 @@ function runCsp(check: (cond: unknown, msg: string) => void): void {
   if (!fs.existsSync(root)) return;
   for (const file of walkTs(root)) {
     const text = fs.readFileSync(file, 'utf8');
+    // a process starts from an argument list, never a command string a shell parses (D15)
+    const shellCall = /(?<![.\w])execSync?\(|import \{[^}]*\bexec(?:Sync)?\b[^}]*\} from 'node:child_process'|require\('child_process'\)|shell:\s*true/.exec(text);
+    check(!shellCall, `${path.relative(root, file)}: no process started from a command string${shellCall ? ` (${shellCall[0]})` : ''}`);
     if (!/enableScripts: true/.test(text)) continue;
     const rel = path.relative(root, file);
     check(/withCsp\(/.test(text), `${rel}: a webview with scripts sets its HTML through withCsp`);

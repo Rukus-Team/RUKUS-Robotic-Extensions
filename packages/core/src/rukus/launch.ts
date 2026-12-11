@@ -1,3 +1,9 @@
+/* launch.ts - RUKUS Robotic Extensions
+ * x
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - reg.exe queries have a timeout
+ * Known issues: none
+ */
 /**
  * Hand-off to RUKUS.
  *
@@ -55,9 +61,9 @@ export async function rukusHandlerRegistered(): Promise<boolean> {
   if (process.platform !== 'win32') return (handlerCache = false);
   handlerCache = await new Promise<boolean>(resolve => {
     // HKCU first (per-user install is the default), then HKLM for a machine-wide one.
-    execFile('reg.exe', ['query', `HKCU\\Software\\Classes\\${RUKUS_SCHEME}`, '/ve'], { windowsHide: true }, err1 => {
+    execFile('reg.exe', ['query', `HKCU\\Software\\Classes\\${RUKUS_SCHEME}`, '/ve'], { windowsHide: true, timeout: 5000 }, err1 => {
       if (!err1) return resolve(true);
-      execFile('reg.exe', ['query', `HKLM\\Software\\Classes\\${RUKUS_SCHEME}`, '/ve'], { windowsHide: true }, err2 => resolve(!err2));
+      execFile('reg.exe', ['query', `HKLM\\Software\\Classes\\${RUKUS_SCHEME}`, '/ve'], { windowsHide: true, timeout: 5000 }, err2 => resolve(!err2));
     });
   });
   return handlerCache;
@@ -73,7 +79,7 @@ export async function rukusInstallDir(): Promise<string | undefined> {
   if (installDirCache !== null) return installDirCache;
   if (process.platform !== 'win32') return (installDirCache = undefined);
   const query = (hive: string) => new Promise<string | undefined>(resolve => {
-    execFile('reg.exe', ['query', `${hive}\\Software\\Classes\\${RUKUS_SCHEME}\\shell\\open\\command`, '/ve'], { windowsHide: true }, (err, stdout) => {
+    execFile('reg.exe', ['query', `${hive}\\Software\\Classes\\${RUKUS_SCHEME}\\shell\\open\\command`, '/ve'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
       if (err) return resolve(undefined);
       const m = /REG_SZ\s+"?([^"\r\n]+?\.exe)"?/i.exec(stdout);
       resolve(m ? m[1].replace(/[\\/][^\\/]+$/, '') : undefined);
