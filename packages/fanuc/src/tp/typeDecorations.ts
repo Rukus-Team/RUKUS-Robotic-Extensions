@@ -1,3 +1,9 @@
+/* typeDecorations.ts - RUKUS Robotic Extensions
+ * Inline decorations in TP editors: call targets, positions, comments, register reads.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - typing redraws only the changed document, after 200 ms (D18)
+ * Known issues: none
+ */
 /**
  * Editor affordances that say what a token IS, in the same colours the sidebar uses.
  *
@@ -15,6 +21,7 @@
  * All from the parse and the index; none of it costs a controller anything.
  */
 import * as vscode from 'vscode';
+import { KeyedDebounce } from '@core/keyedDebounce';
 import type { FanucServices } from '../services';
 import { findPosition, positionMarkdown, frameHintFields, isIndirectLabelIndex, type PositionHintField } from './parser';
 import { accessOfRef } from '../tools/xref';
@@ -40,7 +47,8 @@ export function registerTypeDecorations(ctx: vscode.ExtensionContext, s: FanucSe
   };
   ctx.subscriptions.push(...Object.values(types));
 
-  const apply = () => {
+  // `only`: redraw the editors showing that document (it changed); none: every visible editor
+  const apply = (only?: vscode.TextDocument) => {
     const showCalls = config<boolean>('tp.decorations.callTargets', true);
     const showFrames = config<boolean>('tp.inlineHints', true) && config<boolean>('tp.decorations.positions', true);
     // which badges to draw after P[n]: any of type / userFrame / userTool (empty = none)
@@ -48,7 +56,7 @@ export function registerTypeDecorations(ctx: vscode.ExtensionContext, s: FanucSe
     const showComments = config<boolean>('tp.inlineHints', true) && config<boolean>('tp.decorations.comments', true);
     const showEg = config<boolean>('tp.decorations.extendedComments', true);
     const showReads = config<boolean>('tp.decorations.registerReads', true);
-    for (const ed of vscode.window.visibleTextEditors) {
+    for (const ed of vscode.window.visibleTextEditors.filter(e => !only || e.document === only)) {
       if (ed.document.languageId !== 'fanuc-tp') continue;
       const prog = s.tp.get(ed.document);
       const b: Record<keyof typeof types, vscode.DecorationOptions[]> = { tp: [], pc: [], macro: [], missing: [], frameJoint: [], frameCart: [], frameOther: [], commentHint: [], egBlock: [], read: [], commentedCont: [] };
@@ -159,12 +167,16 @@ export function registerTypeDecorations(ctx: vscode.ExtensionContext, s: FanucSe
     }
   };
 
+  // typing redraws only the changed document, once it pauses (200 ms), not every visible editor per keystroke
+  const soon = new KeyedDebounce<vscode.TextDocument>(200, doc => apply(doc));
+
   ctx.subscriptions.push(
-    vscode.window.onDidChangeVisibleTextEditors(apply),
-    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.languageId === 'fanuc-tp') apply(); }),
+    vscode.window.onDidChangeVisibleTextEditors(() => apply()),
+    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.languageId === 'fanuc-tp') soon.schedule(e.document); }),
+    { dispose: () => soon.dispose() },
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('robotCode.tp')) apply(); }),
-    s.index.onDidChange(apply),
-    s.data.onDidChange(apply),
+    s.index.onDidChange(() => apply()),
+    s.data.onDidChange(() => apply()),
   );
   apply();
 }

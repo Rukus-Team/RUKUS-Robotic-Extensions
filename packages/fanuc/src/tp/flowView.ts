@@ -1,7 +1,8 @@
 /* flowView.ts - RUKUS Robotic Extensions
  * Program Flow webview.
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Updates: 2026-12-11 Samuel Martinez - the flowchart redraws once typing pauses (300 ms) (D18)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
  * Known issues: none
  */
 /**
@@ -20,6 +21,7 @@ import { flowDrawio, flowPdf, flowWebPage } from './flowExport';
 import type { FanucServices } from '../services';
 import { buildKarelFlow, karelFlowScopes, scopeAt } from '../karel/flow';
 import { withCsp } from '@core/webviewStyle';
+import { debounce } from '@core/util';
 
 const panels = new Map<string, vscode.WebviewPanel>();
 
@@ -72,8 +74,10 @@ function openFlow(key: string, name: string, doc: vscode.TextDocument, build: (d
       }
       if (m.save) await saveFlow(m.save, build(doc), name, doc.uri);
     });
-    const sub = vscode.workspace.onDidChangeTextDocument(e => { if (e.document.uri.toString() === doc.uri.toString() && panels.get(key) === panel) panel!.webview.html = withCsp(n => render(build(e.document), name, false, n), panel!.webview.cspSource); });
-    panel.onDidDispose(() => sub.dispose());
+    // redraw once typing pauses (300 ms): a rebuild per keystroke re-lays out the whole chart
+    const redraw = debounce(() => { if (panels.get(key) === panel) panel!.webview.html = withCsp(n => render(build(doc), name, false, n), panel!.webview.cspSource); }, 300);
+    const sub = vscode.workspace.onDidChangeTextDocument(e => { if (e.document.uri.toString() === doc.uri.toString()) redraw(); });
+    panel.onDidDispose(() => { sub.dispose(); redraw.cancel(); });
   }
   panel.webview.html = withCsp(n => render(build(doc), name, false, n), panel.webview.cspSource);
   panel.reveal(vscode.ViewColumn.Beside, true);

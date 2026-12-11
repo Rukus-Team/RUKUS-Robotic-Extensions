@@ -1,7 +1,8 @@
 /* run.ts - RUKUS Robotic Extensions
  * The test runner: corpus checks and every *.test.ts, host-free (npm test).
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - the runProcess tests are wired in
+ * Updates: 2026-12-11 Samuel Martinez - the vaFiles and keyedDebounce tests are wired in
+ *          2026-12-11 Samuel Martinez - the runProcess tests are wired in
  *          2026-12-11 Samuel Martinez - the webview-message tests are wired in
  *          2026-12-11 Samuel Martinez - the FTP stand-in, remote-name and write-gate tests are wired in
  * Known issues: none
@@ -77,6 +78,8 @@ import { run as runRemoteNames } from './remoteNames.test';
 import { run as runWriteGate } from './writeGate.test';
 import { run as runWebviewMessages } from './webviewMessages.test';
 import { run as runRunProcess } from './runProcess.test';
+import { run as runVaFiles } from './vaFiles.test';
+import { run as runKeyedDebounce } from './keyedDebounce.test';
 import { run as runContainersHardening } from './containersHardening.test';
 import { run as runSnapshotSync } from './snapshotSync.test';
 import { run as runTransferQueue } from './transferQueue.test';
@@ -1863,6 +1866,8 @@ if (backupDir) {
   await runWriteGate(check);
   runWebviewMessages(check);
   await runRunProcess(check);
+  await runVaFiles(check);
+  await runKeyedDebounce(check);
   await runContainersHardening(check);
   await runSnapshotSync(check);
 await runTransferQueue(check);

@@ -1,3 +1,9 @@
+/* runningLine.ts - RUKUS Robotic Extensions
+ * Marks the running and paused line in TP editors; Reveal Running Line.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - typing redraws only the changed document, after 200 ms (D18)
+ * Known issues: none
+ */
 /**
  * Highlights the TP line a connected robot was executing when program state was last
  * read, in any open editor whose program matches a running/paused task, and shows the
@@ -9,6 +15,7 @@
  * number the robot left minutes ago.
  */
 import * as vscode from 'vscode';
+import { KeyedDebounce } from '@core/keyedDebounce';
 import type { FanucServices } from '../services';
 import type { RobotManager } from '@core/live/robotManager';
 import { escapeMd, hoverTrust, programNameFromUri } from '@core/util';
@@ -42,9 +49,10 @@ export function registerRunningLine(ctx: vscode.ExtensionContext, s: FanucServic
   // decorations and the reveal command.
   ctx.subscriptions.push(running, paused);
 
-  const apply = () => {
+  // `only`: redraw the editors showing that document (it changed); none: every visible editor
+  const apply = (only?: vscode.TextDocument) => {
     const active = robots.activeTpTasks();
-    for (const ed of vscode.window.visibleTextEditors) {
+    for (const ed of vscode.window.visibleTextEditors.filter(e => !only || e.document === only)) {
       if (ed.document.languageId !== 'fanuc-tp') continue;
       const prog = s.tp.get(ed.document);
       const name = (prog.header.name ?? programNameFromUri(ed.document.uri)).toUpperCase();
@@ -66,11 +74,15 @@ export function registerRunningLine(ctx: vscode.ExtensionContext, s: FanucServic
     }
   };
 
+  // typing redraws only the changed document, once it pauses (200 ms), not every visible editor per keystroke
+  const soon = new KeyedDebounce<vscode.TextDocument>(200, doc => apply(doc));
+
   ctx.subscriptions.push(
-    robots.onDidChange(apply),
-    ageTicked.event(apply),   // "(40 s ago)" on the status bar counts up; no read
-    vscode.window.onDidChangeVisibleTextEditors(apply),
-    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.languageId === 'fanuc-tp') apply(); }),
+    robots.onDidChange(() => apply()),
+    ageTicked.event(() => apply()),   // "(40 s ago)" on the status bar counts up; no read
+    vscode.window.onDidChangeVisibleTextEditors(() => apply()),
+    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.languageId === 'fanuc-tp') soon.schedule(e.document); }),
+    { dispose: () => soon.dispose() },
     vscode.commands.registerCommand('robotCode.live.revealRunning', gated(async () => {
       let first = robots.activeTpTasks()[0];
       if (!first) {
