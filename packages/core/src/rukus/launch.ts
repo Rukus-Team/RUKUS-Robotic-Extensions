@@ -1,5 +1,5 @@
 /* launch.ts - RUKUS Robotic Extensions
- * x
+ * Hand-off to RUKUS: finding it, launching it with a robot or cell.
  * Created 2026-10-04 | Modified 2026-12-11
  * Updates: 2026-12-11 Samuel Martinez - reg.exe queries have a timeout
  * Known issues: none

@@ -1,5 +1,5 @@
 /* providers.ts - RUKUS Robotic Extensions
- * x
+ * KAREL language features: diagnostics, completion, hovers, the pre-compile check and the compile commands.
  * Created 2026-10-04 | Modified 2026-12-11
  * Updates: 2026-12-11 Samuel Martinez - compile on save only in a trusted folder (D13)
  * Known issues: none
