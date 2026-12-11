@@ -1,3 +1,9 @@
+/* store.ts - RUKUS Robotic Extensions
+ * Reads RUKUS Classic's data folder: clusters, robots and their cell.json controllers.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a robot's FTP port from its address reaches the cell controller
+ * Known issues: none
+ */
 /**
  * RUKUS's data on disk, read (and, for one file, written) by the extension.
  *
@@ -138,6 +144,8 @@ export interface RukusRobot {
   ftpPassword?: string;
   /** a FANUC robot's web server port when it is not 80 (RUKUS Studio keeps it in the address, `127.0.0.9:3080`) */
   httpPort?: number;
+  /** a FANUC robot's FTP port when it is not 21 (RUKUS keeps it in the address, `127.0.0.9:3080;ftp=2121`) */
+  ftpPort?: number;
   isVirtual: boolean;
   isWriteLocked: boolean;
   notes?: string;
@@ -270,6 +278,7 @@ export function clusterControllers(c: RukusCluster): Record<string, CellControll
     if (!r.host || r.make !== 'fanuc') continue;
     const spec: CellControllerSpec = { host: r.host, device: r.device };
     if (r.httpPort) spec.httpPort = r.httpPort;
+    if (r.ftpPort) spec.ftpPort = r.ftpPort;
     if (r.ftpUser) spec.ftpUser = r.ftpUser;
     if (r.ftpUser && !/^anonymous$/i.test(r.ftpUser)) spec.useFtp = true;
     out[r.name] = spec;
