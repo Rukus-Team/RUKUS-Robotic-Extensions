@@ -1,3 +1,9 @@
+/* robotSafety.test.ts - RUKUS Robotic Extensions
+ * Robot safety: virtual or live by host, host-bound secrets, FANUC identity, the connect probe.
+ * Created 2026-10-12 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a 404 from the home page is the wrong Web port
+ * Known issues: none
+ */
 /**
  * Robot safety (2026-10-11): telling a virtual controller from a real one by its host, secrets
  * that come back only for the host they were saved for, and FANUC controllers told apart by F
@@ -8,6 +14,10 @@ import { targetKindOfHost, targetKindLabel } from '@core/live/targetKind';
 import { getBoundSecret, storeBoundSecret, deleteBoundSecret } from '@core/live/boundSecrets';
 import { fanucIdentityMismatch, fanucExpectationOf } from '@core/live/fanucIdentity';
 import { parseControllerInfo } from '@core/live/parsers';
+import { probeAnswer, WrongWebPortError } from '@core/live/connectionHints';
+import { httpGet } from '@core/live/http';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 /** SecretStorage over a Map: the calls boundSecrets.ts makes */
 function memorySecrets() {
@@ -21,6 +31,18 @@ function memorySecrets() {
 }
 
 export async function run(check: (cond: unknown, msg: string) => void): Promise<void> {
+  // ---- the connect probe: a 404 from the home page is the wrong Web port (RUKUS D-205) ----
+  const server = http.createServer((_req, res) => { res.writeHead(404); res.end('not found'); });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const answer = await httpGet({ host: '127.0.0.1', port }, '/');
+    const verdict = probeAnswer(answer.status, '127.0.0.1', port);
+    check(verdict instanceof WrongWebPortError && verdict.message.includes(`127.0.0.1:${port} answered 404`) && /Web port/.test(verdict.message),
+      `a web server that answers 404 for the home page is reported as the wrong Web port: ${verdict?.message}`);
+  } finally { await new Promise<void>(r => server.close(() => r())); }
+  check(probeAnswer(200, 'h', 80) === undefined && probeAnswer(302, 'h', 80) === undefined && /HTTP 503/.test(probeAnswer(503, 'h', 80)?.message ?? ''), 'any other answer is a web server up; 5xx is a fault');
+
   // ---- virtual or live ----
   check(['127.0.0.1', '127.0.0.3', 'localhost', 'LOCALHOST', '::1', '[::1]', ' 127.0.0.2 '].every(h => targetKindOfHost(h) === 'virtual'), 'loopback hosts (ROBOGUIDE / RobotStudio on this PC) are virtual');
   check(['192.168.1.10', '10.0.0.5', 'robot01.plant.local', '128.0.0.1', '127.0.0', '192.168.125.1'].every(h => targetKindOfHost(h) === 'live'), 'any other host is a real controller');

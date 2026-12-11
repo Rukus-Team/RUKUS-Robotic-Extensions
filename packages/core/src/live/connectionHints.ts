@@ -1,3 +1,9 @@
+/* connectionHints.ts - RUKUS Robotic Extensions
+ * What a connection failure means: no answer, a missing file, a refused login, the wrong Web port; and the hint shown for it.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a 404 for the home page at connect is the wrong Web port (RUKUS D-205)
+ * Known issues: none
+ */
 /**
  * A network failure - nothing answered (refused, timed out, unreachable, reset) - as opposed to
  * an answer that was an error (a 404, a parse error). The first turns a robot's status red.
@@ -36,5 +42,25 @@ export function connectionHint(err: string, p: { useFtp: boolean }): string | un
   // 55x on an upload is the controller refusing the program; on a read it only means "no such file"
   if (/STOR failed: 55[0-3]\b/.test(err)) return 'The controller refused the file: usually the program is selected or running on the pendant, write-protected, or the controller has neither Ascii Upload (R507) nor Ascii Program Loader (R796).';
   if (/(RETR|SIZE) failed: 550\b/.test(err)) return 'The controller has no file of that name on that device.';
+  return undefined;
+}
+
+/** The web server answered, but not as the robot's: its home page is not there (RUKUS D-205). */
+export class WrongWebPortError extends Error {
+  constructor(host: string, port: number) {
+    super(`${host}:${port} answered 404 Not Found for the robot's home page, so this is probably not the robot's web server. `
+      + `Open the robot's web page in a browser and put the port it opens on into the robot's Web port (httpPort), then connect again.`);
+    this.name = 'WrongWebPortError';
+  }
+}
+
+/**
+ * What the connect probe's answer from the home page (`/`) says: a 404 is not "the controller
+ * replied" but the wrong port (ROBOGUIDE's robot on 127.0.0.2:9000 asked on 80, RUKUS D-205),
+ * a 5xx is a server in trouble, anything else is the web server up.
+ */
+export function probeAnswer(status: number, host: string, port: number): Error | undefined {
+  if (status === 404) return new WrongWebPortError(host, port);
+  if (status >= 500) return new Error(`HTTP ${status} from ${host}`);
   return undefined;
 }

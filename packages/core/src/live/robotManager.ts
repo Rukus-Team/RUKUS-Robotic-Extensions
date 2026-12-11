@@ -1,7 +1,8 @@
 /* robotManager.ts - RUKUS Robotic Extensions
  * Robot profiles, connections, snapshots and every read/write to a FANUC controller (HTTP and FTP sessions).
  * Created 2026-10-04 | Modified 2026-12-11
- * Updates: 2026-12-11 Samuel Martinez - one FTP login per Get / auto-refresh tick for every kind; LIST takes a pattern (LIST *.TP); readBinaryMany takes listing entries (their sizes) and a session already open; regions
+ * Updates: 2026-12-11 Samuel Martinez - the connect probe reports a 404 from the home page as the wrong Web port (D-205) instead of connecting
+ *          2026-12-11 Samuel Martinez - one FTP login per Get / auto-refresh tick for every kind; LIST takes a pattern (LIST *.TP); readBinaryMany takes listing entries (their sizes) and a session already open; regions
  *          2026-12-11 Samuel Martinez - every device and file name is checked before it reaches an FTP command or HTTP path
  * Known issues: none
  */
@@ -24,7 +25,7 @@ import { FtpClient, globToRegExp } from './ftp';
 import { checkRemoteName, refName, refSizes, type RemoteRef } from './remoteNames';
 import { robotUri } from './fs';
 import { parseControllerInfo, parseCurPos, parsePrgState, parseIoState } from './parsers';
-import { isNoAnswer, isFtpAuthFailure } from './connectionHints';
+import { isNoAnswer, isFtpAuthFailure, probeAnswer, WrongWebPortError } from './connectionHints';
 import { protocolOrder } from './protocol';
 import { config } from '../util';
 import { tcpOpen } from './netScan';
@@ -480,7 +481,8 @@ export class RobotManager implements vscode.Disposable {
    */
   private async failConnect(c: RobotConnection, e: any): Promise<Error> {
     const msg = e?.message ?? String(e);
-    if (!c.profile.useFtp) {
+    // a wrong Web port is said as it is: FTP answering would not make the web server the robot's
+    if (!c.profile.useFtp && !(e instanceof WrongWebPortError)) {
       try {
         await this.probeFtp(c.profile);
         c.state = 'error'; c.error = 'web server not answering (FTP is)';
@@ -500,11 +502,12 @@ export class RobotManager implements vscode.Disposable {
     this.gate();
     if (p.useFtp) { await this.probeFtp(p); return; }
     this.count(p.name, 'connect probe');
-    // Any HTTP answer proves the web server is up; the root page is static, and a 404 there
-    // still means the controller replied. A server that accepts the TCP connection and then
-    // never answers hits httpGet's absolute timeout, so a wedged server is a bounded failure.
+    // An HTTP answer proves a web server is up; a 404 for the home page says it is not the
+    // robot's (the wrong Web port, RUKUS D-205). A server that accepts the TCP connection and
+    // then never answers hits httpGet's absolute timeout, so a wedged server is a bounded failure.
     const r = await httpGet({ host: p.host, port: p.httpPort }, '/');
-    if (r.status >= 500) throw new Error(`HTTP ${r.status} from ${p.host}`);
+    const wrong = probeAnswer(r.status, p.host, p.httpPort);
+    if (wrong) throw wrong;
   }
 
   private async probeFtp(p: RobotProfile): Promise<void> {
