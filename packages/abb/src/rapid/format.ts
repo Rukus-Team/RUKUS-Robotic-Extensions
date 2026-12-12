@@ -149,7 +149,7 @@ export function rapidIndents(text: string, opt: RapidIndent): (number | undefine
         : lead === 'IF' && last === 'THEN' ? 'IF'
         : (lead === 'FOR' || lead === 'WHILE') && last === 'DO' ? lead
         : lead === 'TEST' ? 'TEST' : undefined;
-      if (opens) { stack.push({ kind: opens as FrameKind, level: lv }); level = opens === 'TEST' ? lv : lv + 1; }
+      if (opens) { stack.push({ kind: opens, level: lv }); level = opens === 'TEST' ? lv : lv + 1; }
     }
     // the statement's own lines
     const origFirst = indentOf(lines[s.first], opt.tabWidth);

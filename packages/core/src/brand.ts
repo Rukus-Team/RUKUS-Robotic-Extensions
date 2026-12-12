@@ -55,7 +55,7 @@ export interface RobotBrand {
    * Findings about data use across one robot's programs ("R[5] is read but never written"),
    * keyed the same way as {@link ProgramFacts.dataAccess}. Given only this brand's programs.
    */
-  usageFindings?(programs: ReadonlyArray<ProgramFacts>): Map<string, string[]>;
+  usageFindings?(programs: readonly ProgramFacts[]): Map<string, string[]>;
   /**
    * The 0-based document line of a program's own line number `n` (FANUC TP numbers its
    * lines; a controller reports the running line that way). Undefined when there is no such line.

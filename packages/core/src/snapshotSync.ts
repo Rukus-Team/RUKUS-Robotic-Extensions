@@ -1,3 +1,9 @@
+/* snapshotSync.ts - RUKUS Robotic Extensions
+ * Snapshot sync: fetch controller files into a container's snapshot, push gate and pull.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a listed size of 0 no longer makes a changed program look unchanged; reads take the listing's sizes and can share the caller's session
+ * Known issues: none
+ */
 /**
  * The snapshot sync operations behind `robotCode.sync.*`, git-shaped:
  *
@@ -16,6 +22,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Services } from './services';
 import type { RobotConnection, TransferSession } from './live/robotManager';
+import { knownSize, unchangedOnRobot, type RemoteRef } from './live/remoteNames';
 import type { ProgramInfo } from './workspaceIndex';
 import { config } from './util';
 import { brandForFile } from './brand';
@@ -84,7 +91,7 @@ export function syncStateOf(s: Services, uri: vscode.Uri): SyncState | undefined
     // a compiled working copy has no text to compare; byte compare is on demand
     if (isCompiledProgram(info.uri.fsPath)) return { marker, state: 'compiled', date, robot };
     const ref = snapshotRefFor(s.index.all(info.name), info);
-    if (ref && ref.textHash !== undefined) {
+    if (ref?.textHash !== undefined) {
       const ageMs = snapshotCopyAge(s, marker, ref.uri.fsPath);
       if (info.textHash === undefined || ref.textHash === info.textHash) {
         return { marker, state: 'same', date, ageMs, robot };
@@ -247,7 +254,7 @@ export interface FetchProgress {
  */
 export async function fetchFilesFromRobot(
   s: Services, marker: RobotMarker, conn: RobotConnection, deviceNames: string[], progress?: FetchProgress,
-  listing?: Array<{ name: string; size?: number; mtime?: number }>, opts: { forceRead?: boolean } = {},
+  listing?: { name: string; size?: number; mtime?: number }[], opts: { forceRead?: boolean; session?: TransferSession } = {},
 ): Promise<FetchOutcome> {
   const live = s.live;
   if (!live) return { ok: 0, failed: 0, changed: 0, unchanged: 0, errors: ['no robot connection'] };
@@ -258,20 +265,14 @@ export async function fetchFilesFromRobot(
   const mode = opts.forceRead ? 'never' : config<string>('containers.unchangedCheck', 'auto');
   const sizes = new Map((listing ?? []).map(f => [f.name.toUpperCase(), f]));
   const skipped = new Set<string>();
-  const toRead: string[] = [];
+  const toRead: RemoteRef[] = [];
   for (const name of deviceNames) {
     const key = snapshotRelKey(name);
     const meta = sizes.get(name.toUpperCase());
     const prevSize = provBefore?.sizes?.[key];
     const prevMtime = provBefore?.mtimes?.[key];
-    const sizeSame = meta?.size !== undefined && prevSize !== undefined && meta.size === prevSize;
-    const timeSame = meta?.mtime !== undefined && prevMtime !== undefined && meta.mtime === prevMtime;
-    const skip = mode !== 'never' && sizeSame && (
-      mode === 'size' ? true
-        : mode === 'size-time' ? timeSame
-          : (meta?.mtime === undefined || prevMtime === undefined || timeSame)
-    );
-    if (skip) skipped.add(name); else toRead.push(name);
+    const skip = unchangedOnRobot(meta, { size: prevSize, mtime: prevMtime }, mode);
+    if (skip) skipped.add(name); else toRead.push({ name, size: knownSize(meta?.size) });
   }
   let done = 0;
   for (const name of skipped) {
@@ -291,7 +292,7 @@ export async function fetchFilesFromRobot(
     if (before === after) out.unchanged++;
     else { out.changed++; archive.set(name, result.data); }
     progress?.onFile?.(done, deviceNames.length, name);
-  }, progress?.isCancelled, progress?.signal);
+  }, { isCancelled: progress?.isCancelled, signal: progress?.signal, session: opts.session });
   // write once, off the callback, so the history copy is of the pre-fetch file
   for (const [name, data] of archive) {
     pushSnapshotFileToHistory(marker.root, marker.snapshotDir, name);

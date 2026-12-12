@@ -1,3 +1,9 @@
+/* controllers.ts - RUKUS Robotic Extensions
+ * ABB controllers: profiles, connections over RWS, reads, and the writes through the write gate.
+ * Created 2026-10-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - control() and backup() go through the write gate (allowed, RUKUS lock, log); calc() gets a read-only client; regions
+ * Known issues: none
+ */
 /**
  * ABB controllers the extension can talk to over Robot Web Services, and what was last read
  * from each. The ABB counterpart of core's RobotManager - kept apart until the live layer is
@@ -18,7 +24,8 @@ import { cfgInstances, ipSettings, wirelessEnabled, reachability, type PortSetti
 import { rememberEvents, type EventCatalog } from './eventCatalog';
 import { getBoundSecret, storeBoundSecret, deleteBoundSecret } from '@core/live/boundSecrets';
 import { takeBackup, type BackupProgress, type BackupResult } from './backup';
-import { RwsClient, RwsError, type RwsSystem, type RwsPanel, type RwsTask, type RwsPointer, type RwsJointTarget, type RwsRobTarget, type RwsModuleInfo, type RwsModuleText, type RwsSignal, type RwsEvent, type RwsWriteAccess, type RwsIdentity, isControlStationId, newControlStationId } from '../rws/client';
+import { passWriteGate } from '@core/live/writeGate';
+import { RwsClient, RwsError, readOnlyView, type RwsReader, type RwsSystem, type RwsPanel, type RwsTask, type RwsPointer, type RwsJointTarget, type RwsRobTarget, type RwsModuleInfo, type RwsModuleText, type RwsSignal, type RwsEvent, type RwsWriteAccess, type RwsIdentity, isControlStationId, newControlStationId } from '../rws/client';
 
 export interface AbbProfile {
   name: string;
@@ -103,10 +110,18 @@ export function controlStationName(): string { return `Robot Code ${os.hostname(
 
 
 export class AbbControllers implements vscode.Disposable {
+  //#region Fields and Events
+
   private readonly _onDidChange = new vscode.EventEmitter<string | undefined>();
   readonly onDidChange = this._onDidChange.event;
   private readonly conns = new Map<string, AbbConnection>();
   private readonly subs: vscode.Disposable[] = [];
+  /** RUKUS has this controller write-locked (set by the view from the open RUKUS cluster) */
+  lockedInRukus: (name: string) => boolean = () => false;
+
+  //#endregion
+
+  //#region Constructor
 
   /** `memento` keeps which controller each profile met first (identity.ts); without one nothing is remembered */
   constructor(private readonly secrets: vscode.SecretStorage, private readonly output: vscode.OutputChannel, private readonly memento?: vscode.Memento) {
@@ -118,9 +133,17 @@ export class AbbControllers implements vscode.Disposable {
     this.subs.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('robotCode.abb.controllers')) { this.load(); this._onDidChange.fire(undefined); } }));
   }
 
+  //#endregion
+
+  //#region Lookups
+
   list(): AbbConnection[] { return [...this.conns.values()]; }
   get(name: string): AbbConnection | undefined { return this.conns.get(name); }
   connected(): AbbConnection[] { return this.list().filter(c => c.state === 'connected'); }
+
+  //#endregion
+
+  //#region RUKUS Cluster
 
   /** Profiles from the setting; a connection whose profile is unchanged keeps its session. */
   /** the open RUKUS cluster's ABB robots (rukusCluster.ts); they win over a setting of the same name, as cell.json does for FANUC */
@@ -137,6 +160,10 @@ export class AbbControllers implements vscode.Disposable {
 
   /** the RUKUS cluster a controller comes from, when it does */
   clusterOf(name: string): string | undefined { return this.conns.get(name)?.rukusCluster; }
+
+  //#endregion
+
+  //#region Profiles
 
   private load() {
     const fromCluster = new Set((this.cluster?.profiles ?? []).map(p => p.name.toLowerCase()));
@@ -157,6 +184,10 @@ export class AbbControllers implements vscode.Disposable {
     for (const [n, c] of next) this.conns.set(n, c);
   }
 
+  //#endregion
+
+  //#region Secrets
+
   // the password and PIN come back only for the host they were saved for (boundSecrets.ts)
   private hostOf(name: string) { return this.conns.get(name)?.profile.host; }
   async setPassword(name: string, password: string, host = this.hostOf(name)) { await storeBoundSecret(this.secrets, SECRET(name), password, host); }
@@ -166,6 +197,10 @@ export class AbbControllers implements vscode.Disposable {
   async setStationPin(name: string, pin: string) { await storeBoundSecret(this.secrets, PIN(name), pin, this.hostOf(name)); }
   async getStationPin(name: string) { return getBoundSecret(this.secrets, PIN(name), this.hostOf(name)); }
   async forgetStationPin(name: string) { await deleteBoundSecret(this.secrets, PIN(name)); }
+
+  //#endregion
+
+  //#region Write Access
 
   /**
    * This PC's control station id for a controller (RW 8): a GUID in braces, made once and kept.
@@ -215,6 +250,10 @@ export class AbbControllers implements vscode.Disposable {
   /** True when the controller said it is virtual (a RobotStudio VC). */
   isVirtual(name: string): boolean { return this.conns.get(name)?.snapshot.identity?.virtual === true; }
 
+  //#endregion
+
+  //#region Identity and Events
+
   /** The controller as it described itself on Connect (/ctrl/identity and /rw/system). */
   identityOf(c: AbbConnection): ControllerIdentity {
     const s = c.snapshot;
@@ -240,6 +279,10 @@ export class AbbControllers implements vscode.Disposable {
 
   /** Forget the remembered controller, so the next Connect takes whichever one answers (not one set in the profile). */
   async forgetIdentity(name: string): Promise<void> { await this.memento?.update(IDENTITY(name), undefined); }
+
+  //#endregion
+
+  //#region Connection
 
   /** Log in and read who the controller is. The password comes from secret storage. */
   async connect(name: string): Promise<void> {
@@ -283,11 +326,15 @@ export class AbbControllers implements vscode.Disposable {
     this._onDidChange.fire(name);
   }
 
+  //#endregion
+
+  //#region Reads
+
   /**
    * Read what the controller view shows: state, RAPID tasks and where their pointers are, and
    * the robot's position. About a dozen small GETs; nothing more is read until the next Get.
    */
-  async refresh(name: string, what: ReadonlyArray<'state' | 'tasks' | 'position'> = ['state', 'tasks', 'position']): Promise<void> {
+  async refresh(name: string, what: readonly ('state' | 'tasks' | 'position')[] = ['state', 'tasks', 'position']): Promise<void> {
     const c = this.conns.get(name);
     if (!c?.client || c.state !== 'connected') throw new Error(`${name} is not connected.`);
     const s = c.snapshot, cl = c.client, now = () => Date.now();
@@ -357,10 +404,16 @@ export class AbbControllers implements vscode.Disposable {
     try { return await c.client.moduleText(task, module); } finally { this.log(name, `read ${task}/${module}: ${c.client.requests - before} request(s)`); }
   }
 
+  //#endregion
+
+  //#region Writes
+
   /** WRITE, confirmed by the caller: a backup into $BACKUP/<backupName>, downloaded to <localRoot>/<backupName>. */
   async backup(name: string, backupName: string, localRoot: string, opts: { remove?: boolean; progress?: BackupProgress; signal?: AbortSignal } = {}): Promise<BackupResult> {
     const c = this.conns.get(name);
     if (!c?.client || c.state !== 'connected') throw new Error(`${name} is not connected.`);
+    // the backup writes $BACKUP (and deletes it again with remove): through the write gate like any write
+    await this.gate(c, `backup ${backupName} into $BACKUP${opts.remove ? ', then remove it' : ''}`);
     const before = c.client.requests;
     this.log(name, `backup ${backupName} -> $BACKUP, download to ${localRoot}${opts.remove ? ', then remove it from the controller' : ''}`);
     try {
@@ -373,12 +426,16 @@ export class AbbControllers implements vscode.Disposable {
     } finally { this.log(name, `backup: ${c.client.requests - before} request(s)`); }
   }
 
-  /** The connected client, for a calculation the user asked for (kinematics); logged like a read. */
-  async calc<T>(name: string, what: string, fn: (c: RwsClient, mechUnit: string) => Promise<T>): Promise<T> {
+  /**
+   * The connected client, for a read or a calculation the user asked for (kinematics, signals, a
+   * RAPID value); logged like a read. It gets a read-only view: a write method throws, so every
+   * write still goes through control() and its gate.
+   */
+  async calc<T>(name: string, what: string, fn: (c: RwsReader, mechUnit: string) => Promise<T>): Promise<T> {
     const c = this.conns.get(name);
     if (!c?.client || c.state !== 'connected') throw new Error(`${name} is not connected.`);
     const before = c.client.requests;
-    try { return await fn(c.client, c.profile.mechUnit ?? 'ROB_1'); } finally { this.log(name, `${what}: ${c.client.requests - before} request(s)`); }
+    try { return await fn(readOnlyView(c.client), c.profile.mechUnit ?? 'ROB_1'); } finally { this.log(name, `${what}: ${c.client.requests - before} request(s)`); }
   }
 
   /**
@@ -386,14 +443,13 @@ export class AbbControllers implements vscode.Disposable {
    * module, a signal, a RAPID value). Logged as a write; what the action changes is read again after.
    * An OmniCore that refuses with 403 is told apart: it needs write access granted on the controller.
    */
-  async control<T>(name: string, what: string, fn: (c: RwsClient, conn: AbbConnection) => Promise<T>, reread: ReadonlyArray<'state' | 'tasks' | 'position'> = ['state']): Promise<T> {
+  async control<T>(name: string, what: string, fn: (c: RwsClient, conn: AbbConnection) => Promise<T>, reread: readonly ('state' | 'tasks' | 'position')[] = ['state']): Promise<T> {
     const c = this.conns.get(name);
     if (!c?.client || c.state !== 'connected') throw new Error(`${name} is not connected.`);
-    // a real OmniCore only reads until one has been validated; stopping RAPID is never held back
-    const blocked = what === 'RAPID stop' ? undefined : this.writeBlocked(name);
-    if (blocked) { this.log(name, `WRITE ${what} not sent: ${blocked}`); throw new Error(blocked); }
+    // The write gate (confirmed by the caller): allowed, not write-locked in RUKUS, logged. A real
+    // OmniCore only reads until one has been validated; stopping RAPID is never held back.
+    await this.gate(c, what);
     const before = c.client.requests;
-    this.log(name, `WRITE ${what}`);
     try {
       return await fn(c.client, c);
     } catch (e: any) {
@@ -413,6 +469,10 @@ export class AbbControllers implements vscode.Disposable {
       try { if (reread.length) await this.refresh(name, reread); } catch { /* the error is on the controller row */ }
     }
   }
+
+  //#endregion
+
+  //#region Status Watch
 
   /** Start keeping the status current: RWS events first, polling when they cannot be had. */
   private async startWatch(c: AbbConnection): Promise<void> {
@@ -454,13 +514,34 @@ export class AbbControllers implements vscode.Disposable {
     return true;
   }
 
+  //#endregion
+
+  //#region Write Gate and Log
+
+  /** The write gate for one write that the caller has confirmed: refused (and logged) when not allowed or locked. Stop RAPID is never held back. */
+  private async gate(c: AbbConnection, what: string): Promise<void> {
+    const name = c.profile.name;
+    const neverHeld = what === 'RAPID stop';
+    const gate = await passWriteGate(
+      { action: what, object: '', robot: { name, host: c.profile.host } },
+      { notAllowed: neverHeld ? undefined : this.writeBlocked(name), locked: !neverHeld && this.lockedInRukus(name), confirmed: true },
+      { confirm: () => Promise.resolve(true), log: (robot, line) => this.log(robot, line) });
+    if (!gate.pass) throw new Error(gate.reason ?? `${what} was not sent.`);
+  }
+
   private log(name: string, msg: string) { this.output.appendLine(`[${new Date().toLocaleTimeString()}] ABB ${name}: ${msg}`); }
+
+  //#endregion
+
+  //#region Lifetime
 
   dispose() {
     for (const c of this.conns.values()) void this.endSession(c);
     for (const d of this.subs) d.dispose();
     this._onDidChange.dispose();
   }
+
+  //#endregion
 }
 
 /** "12 s ago", "3 min ago" - every reading shows its age: a pointer the robot left minutes ago is not where it is */

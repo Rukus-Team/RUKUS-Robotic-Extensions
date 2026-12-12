@@ -279,7 +279,7 @@ export const DATA_KIND_DOCS: Record<string, DataKindDoc> = {
  * the top entry gives `PR[1]`, not an element assignment. `suggest` re-opens the list once
  * the snippet is in, because the caret is left inside a `[ ]` that has its own list.
  */
-export const TP_INSTRUCTION_COMPLETIONS: Array<{ label: string; insert: string; detail: string; suggest?: boolean }> = [
+export const TP_INSTRUCTION_COMPLETIONS: { label: string; insert: string; detail: string; suggest?: boolean }[] = [
   { label: 'J P[] ... FINE', insert: 'J P[${1:1}] ${2:100}% ${3|FINE,CNT100|}', detail: 'Joint motion' },
   { label: 'L P[] ... FINE', insert: 'L P[${1:1}] ${2:500}mm/sec ${3|FINE,CNT100|}', detail: 'Linear motion' },
   { label: 'J PR[] ... FINE', insert: 'J PR[${1:1}] ${2:100}% ${3|FINE,CNT100|}', detail: 'Joint motion to PR' },
@@ -337,7 +337,7 @@ export const TP_INSTRUCTION_COMPLETIONS: Array<{ label: string; insert: string; 
  * the registers and their comments come straight up); `motionOnly` entries are the options
  * that only mean something on the end of a motion line.
  */
-export const TP_OPERAND_COMPLETIONS: Array<{ label: string; insert: string; detail: string; suggest?: boolean; motionOnly?: boolean }> = [
+export const TP_OPERAND_COMPLETIONS: { label: string; insert: string; detail: string; suggest?: boolean; motionOnly?: boolean }[] = [
   { label: 'FINE', insert: 'FINE', detail: 'Stop at the point', motionOnly: true },
   { label: 'CNT', insert: 'CNT${1:100}', detail: 'Round the corner (0-100)', motionOnly: true },
   { label: 'ACC', insert: 'ACC${1:100}', detail: 'Acceleration override', motionOnly: true },

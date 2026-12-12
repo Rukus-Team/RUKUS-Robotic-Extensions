@@ -1,3 +1,9 @@
+/* webviewStyle.ts - RUKUS Robotic Extensions
+ * Shared webview look and the webview CSP.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - withCsp takes a template; scriptTag(nonce) for the page's own scripts, no post-processing (D11)
+ * Known issues: none
+ */
 /**
  * The look every Robot Code webview shares (issue #3: 3a shared CSS, 3d empty state): theme
  * colours, body, buttons, inputs, tables, links, a visible keyboard focus, and the empty state.
@@ -113,18 +119,26 @@ export function webviewCsp(cspSource: string, nonce: string): string {
 }
 
 /**
- * A finished page with the CSP put in: the policy as the first thing in `<head>` and the nonce on
- * every `<script>`. Each view builds its HTML as before and hands it through this on the way to
- * `webview.html`, with `webview.cspSource`. A new nonce each time the page is set.
+ * The opening tag of one of the page's own scripts, carrying the page's nonce. Templates write
+ * their scripts with this, so only script tags the extension wrote can run: a `<script>` that
+ * a controller, program or file name smuggles into the data stays without a nonce and is blocked.
  */
-export function withCsp(html: string, cspSource: string, nonce = webviewNonce()): string {
+export function scriptTag(nonce: string): string { return `<script nonce="${esc(nonce)}">`; }
+
+/**
+ * A finished page with the CSP put in: the policy as the first thing in `<head>`. The page is a
+ * template that takes the nonce and writes its own `<script>` tags with `scriptTag(nonce)`;
+ * nothing is added to the HTML afterwards (adding the nonce to every `<script>` found would
+ * also bless one injected through the data). A new nonce each time the page is set.
+ */
+export function withCsp(page: (nonce: string) => string, cspSource: string, nonce = webviewNonce()): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${esc(webviewCsp(cspSource, nonce))}">`;
-  const withScripts = html.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
-  const head = /<head[^>]*>/i.exec(withScripts);
-  if (head) return withScripts.slice(0, head.index + head[0].length) + meta + withScripts.slice(head.index + head[0].length);
+  const html = page(nonce);
+  const head = /<head[^>]*>/i.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + meta + html.slice(head.index + head[0].length);
   // no <head>: the meta goes right after the doctype, or first
-  const doctype = /^\s*<!DOCTYPE[^>]*>/i.exec(withScripts);
-  return doctype ? doctype[0] + meta + withScripts.slice(doctype[0].length) : meta + withScripts;
+  const doctype = /^\s*<!DOCTYPE[^>]*>/i.exec(html);
+  return doctype ? doctype[0] + meta + html.slice(doctype[0].length) : meta + html;
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

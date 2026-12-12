@@ -1,3 +1,9 @@
+/* navigation.ts - RUKUS Robotic Extensions
+ * RAPID navigation: references, rename, call graph.
+ * Created 2026-10-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * Getting around RAPID the way FANUC TP gets around: Find All References, rename, highlight of
  * the name under the cursor, Ctrl+T over every module in the workspace, "N references" above
@@ -8,7 +14,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spanToRange, escapeHtml } from '@core/util';
-import { WEBVIEW_BASE_CSS, withCsp } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, withCsp, scriptTag } from '@core/webviewStyle';
 import { parseRapid, routineAt, type RapidModule } from './parser';
 import { RAPID_RESERVED } from './lexer';
 import { rapidSymbolAt, rapidOccurrences, resolveName, rapidCallsFrom, RAPID_NAME, type RapidSymbol } from './symbols';
@@ -275,11 +281,11 @@ function showRapidCallGraph(ts: TaskSet, module: number, routine: string): void 
     ed.selection = new vscode.Selection(pos, pos);
     ed.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
   });
-  panel.webview.html = withCsp(renderGraph(g, routine), panel.webview.cspSource);
+  panel.webview.html = withCsp(n => renderGraph(g, routine, n), panel.webview.cspSource);
   panel.reveal();
 }
 
-function renderGraph(g: { nodes: GNode[]; edges: [string, string][] }, root: string): string {
+function renderGraph(g: { nodes: GNode[]; edges: [string, string][] }, root: string, nonce: string): string {
   const layers = new Map<number, GNode[]>();
   for (const n of g.nodes) { const a = layers.get(n.layer) ?? []; a.push(n); layers.set(n.layer, a); }
   const keys = [...layers.keys()].sort((a, b) => a - b);
@@ -329,7 +335,7 @@ function renderGraph(g: { nodes: GNode[]; edges: [string, string][] }, root: str
   <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
   ${edgeSvg}${nodeSvg}
 </svg>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   for (const g of document.querySelectorAll('.node')) {
     const open = () => vscode.postMessage({ open: g.dataset.key });

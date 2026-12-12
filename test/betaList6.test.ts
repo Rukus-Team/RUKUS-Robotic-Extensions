@@ -1,3 +1,9 @@
+/* betaList6.test.ts - RUKUS Robotic Extensions
+ * Beta list 6: ABB write gating, event catalog, control station, identity.
+ * Created 2026-10-09 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - the control gate check follows the write gate
+ * Known issues: none
+ */
 /**
  * Regressions from Sam's beta list 6 (2026-10-08). Synthetic, like betaIssues.test.ts:
  * nothing here needs reference-backup, so nothing can be skipped silently.
@@ -268,7 +274,7 @@ export function runDocs(check: (cond: unknown, msg: string) => void): void {
 export function runWriteGate(check: (cond: unknown, msg: string) => void): void {
   const src = fs.readFileSync(path.join(__dirname, '..', 'packages', 'abb', 'src', 'live', 'controllers.ts'), 'utf8');
   check(/if \(c\.snapshot\.identity\?\.virtual === true\) return undefined;/.test(src) && /abb\.allowRealOmniCoreWrites/.test(src), 'a virtual OmniCore may be written; a real one only with the setting');
-  check(/const blocked = what === 'RAPID stop' \? undefined : this\.writeBlocked\(name\);/.test(src), 'every control action passes the gate, except Stop RAPID');
+  check(/await this\.gate\(c, what\);/.test(src) && /const neverHeld = what === 'RAPID stop';/.test(src) && /notAllowed: neverHeld \? undefined : this\.writeBlocked\(name\)/.test(src), 'every control action passes the write gate, except Stop RAPID');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   const setting = pkg.contributes.configuration.properties?.['robotCode.abb.allowRealOmniCoreWrites'] ?? (pkg.contributes.configuration as { properties: Record<string, { default: unknown; scope: string }> }[]).map(x => x.properties?.['robotCode.abb.allowRealOmniCoreWrites']).find(Boolean);
   check(setting?.default === false && setting?.scope === 'machine', `the setting is off by default and machine-scoped (a workspace cannot turn it on): ${JSON.stringify(setting)}`);

@@ -232,8 +232,8 @@ export type AlarmPriority ='High' | 'Medium' | 'Low' | 'Info';
 export function alarmPriority(severity: string): AlarmPriority {
   const s = severity.toUpperCase();
   if (/STOP|SERVO|ABORT|SYSTEM/.test(s)) return 'High';
-  if (/PAUSE/.test(s)) return 'Medium';
-  if (/WARN/.test(s)) return 'Low';
+  if (s.includes('PAUSE')) return 'Medium';
+  if (s.includes('WARN')) return 'Low';
   return 'Info';
 }
 

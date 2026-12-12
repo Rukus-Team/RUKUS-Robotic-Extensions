@@ -1,3 +1,11 @@
+/* robotForm.ts - RUKUS Robotic Extensions
+ * Robot connection form webview.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - the refresh slider starts at 2 s (D17)
+ *          2026-12-11 Samuel Martinez - messages parsed (D12); Test uses the typed password in memory, only Save stores it (D16)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * Robot connection form: one webview to add, edit, test and remove robot profiles.
  *
@@ -8,8 +16,9 @@
 import * as vscode from 'vscode';
 import type { Services } from '../services';
 import { RobotManager } from './robotManager';
-import type { RobotProfile } from './types';
-import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp } from '../webviewStyle';
+import { pollIntervalOf, MIN_POLL_MS, type RobotProfile } from './types';
+import { WEBVIEW_BASE_CSS, ACTIVATE_JS, withCsp, scriptTag } from '../webviewStyle';
+import { parseRobotFormMessage, type RobotFormMessage } from '../webviewMessages';
 import { connectionHint } from './connectionHints';
 import { parseControllerInfo } from './parsers';
 import { connectionKind, connectionKinds, onDidChangeConnectionKinds, type ConnectionKind } from './connectionKinds';
@@ -31,79 +40,97 @@ export function openRobotForm(ctx: vscode.ExtensionContext, s: Services, robots:
     const subs = [robots.onDidChange(push), onDidChangeConnectionKinds(() => { watchKinds(); push(); })];
     panel.onDidDispose(() => { for (const d of [...subs, ...kindSubs]) d.dispose(); });
 
-    panel.webview.onDidReceiveMessage(async (m: any) => {
+    panel.webview.onDidReceiveMessage(async (raw: unknown) => {
+      const m = parseRobotFormMessage(raw);
+      if (!m) return; // not a message this form sends: dropped
       try {
         const kind = m.brand && m.brand !== 'fanuc' ? connectionKind(m.brand) : undefined;
         if (m.brand && m.brand !== 'fanuc' && !kind) throw new Error(`${m.brand} controllers are not available (is that brand turned on?).`);
         if (kind) { await kindMessage(kind, m); return; }
-        switch (m.type) {
-          case 'ready': await panel!.webview.postMessage(state(initial)); break;
-          case 'test': {
-            const p = toProfile(m.profile);
-            const started = Date.now();
-            try {
-              if (m.password) await robots.setPassword(p.name || '__test__', m.password, p.host);
-              const text = await robots.readText({ ...p, name: m.password ? (p.name || '__test__') : p.name }, 'CURPOS.DG');
-              const info = parseControllerInfo(text);
-              let robotName: string | undefined;
-              try { robotName = parseControllerInfo(await robots.readText(p, 'ERRALL.LS')).robotName; } catch { /* optional */ }
-              await panel!.webview.postMessage({ type: 'testResult', ok: true, ms: Date.now() - started, info: { ...info, robotName } });
-            } catch (e: any) {
-              await panel!.webview.postMessage({ type: 'testResult', ok: false, ms: Date.now() - started, error: e?.message ?? String(e), hint: hintFor(e?.message ?? '', p) });
-            }
-            break;
-          }
-          case 'save': {
-            const p = toProfile(m.profile);
-            if (!p.name || !p.host) { await panel!.webview.postMessage({ type: 'error', text: 'Name and IP address are required.' }); break; }
-            if (m.originalName && m.originalName !== p.name) { robots.disconnect(m.originalName); await robots.removeProfile(m.originalName); }
-            await robots.addProfile(p);
-            if (m.password) await robots.setPassword(p.name, m.password, p.host);
-            robots.log(p.name, `profile saved (${p.host}, ${p.useFtp ? 'FTP' : 'HTTP'})`);
-            await panel!.webview.postMessage({ type: 'saved', name: p.name });
-            if (m.connect) await vscode.commands.executeCommand('robotCode.live.connect', p.name);
-            break;
-          }
-          case 'delete': {
-            const ok = await vscode.window.showWarningMessage(`Remove robot "${m.name}"?`, { modal: true }, 'Remove');
-            if (ok) { robots.disconnect(m.name); await robots.removeProfile(m.name); }
-            break;
-          }
-          case 'connect': await vscode.commands.executeCommand('robotCode.live.connect', m.name); break;
-          case 'disconnect': robots.disconnect(m.name); break;
-        }
+        await fanucMessage(robots, m, () => state(initial));
       } catch (e: any) { await panel!.webview.postMessage({ type: 'error', text: e?.message ?? String(e) }); }
     });
   }
-  panel.webview.html = withCsp(html(), panel.webview.cspSource);
+  panel.webview.html = withCsp(html, panel.webview.cspSource);
   panel.reveal();
   if (editName || brand) void panel.webview.postMessage(state(initial));
 }
 
+/** a message about a FANUC robot */
+async function fanucMessage(robots: RobotManager, m: RobotFormMessage, initialState: () => unknown): Promise<void> {
+  switch (m.type) {
+    case 'ready': await panel?.webview.postMessage(initialState()); break;
+    case 'test': await testFanuc(robots, toProfile(m.profile), m.password); break;
+    case 'save': await saveFanuc(robots, m); break;
+    case 'delete': {
+      const ok = await vscode.window.showWarningMessage(`Remove robot "${m.name}"?`, { modal: true }, 'Remove');
+      if (ok && m.name) { robots.disconnect(m.name); await robots.removeProfile(m.name); }
+      break;
+    }
+    case 'connect': await vscode.commands.executeCommand('robotCode.live.connect', m.name); break;
+    case 'disconnect': if (m.name) robots.disconnect(m.name); break;
+    case 'action': break; // the FANUC form has no brand actions
+  }
+}
+
+/**
+ * Test a FANUC profile as the form has it. A typed password is held in memory for the test
+ * only (under a test name, so the robot's own sessions keep theirs): only Save stores it.
+ */
+async function testFanuc(robots: RobotManager, p: RobotProfile, password: string | undefined): Promise<void> {
+  const started = Date.now();
+  const probe = { ...p, name: password ? `__test__:${p.name}` : p.name };
+  const read = async () => {
+    const info = parseControllerInfo(await robots.readText(probe, 'CURPOS.DG'));
+    let robotName: string | undefined;
+    try { robotName = parseControllerInfo(await robots.readText(probe, 'ERRALL.LS')).robotName; } catch { /* optional: the name is only a nicety */ }
+    return { ...info, robotName };
+  };
+  try {
+    const info = password ? await robots.withHeldPassword(probe.name, password, read) : await read();
+    await panel?.webview.postMessage({ type: 'testResult', ok: true, ms: Date.now() - started, info });
+  } catch (e: any) {
+    await panel?.webview.postMessage({ type: 'testResult', ok: false, ms: Date.now() - started, error: e?.message ?? String(e), hint: hintFor(e?.message ?? '', p) });
+  }
+}
+
+/** Save a FANUC profile; the typed password goes to the secret store here and only here */
+async function saveFanuc(robots: RobotManager, m: RobotFormMessage): Promise<void> {
+  const p = toProfile(m.profile);
+  if (!p.name || !p.host) { await panel?.webview.postMessage({ type: 'error', text: 'Name and IP address are required.' }); return; }
+  if (m.originalName && m.originalName !== p.name) { robots.disconnect(m.originalName); await robots.removeProfile(m.originalName); }
+  await robots.addProfile(p);
+  if (m.password) await robots.setPassword(p.name, m.password, p.host);
+  robots.log(p.name, `profile saved (${p.host}, ${p.useFtp ? 'FTP' : 'HTTP'})`);
+  await panel?.webview.postMessage({ type: 'saved', name: p.name });
+  if (m.connect) await vscode.commands.executeCommand('robotCode.live.connect', p.name);
+}
+
 /** a message about another brand's controller: that brand does the work */
-async function kindMessage(kind: ConnectionKind, m: any) {
+async function kindMessage(kind: ConnectionKind, m: RobotFormMessage) {
   const post = (x: unknown) => panel?.webview.postMessage(x);
   switch (m.type) {
+    case 'ready': break; // the form's own state message answers this
     case 'test': {
-      const r = await kind.test(m.profile ?? {}, m.password || undefined, m.originalName || undefined);
+      const r = await kind.test(m.profile, m.password, m.originalName);
       await post({ type: 'kindTestResult', ...r });
       break;
     }
     case 'save': {
-      const name = await kind.save(m.profile ?? {}, m.password || undefined, m.originalName || undefined);
+      const name = await kind.save(m.profile, m.password, m.originalName);
       await post({ type: 'saved', brand: kind.id, name });
       if (m.connect) { try { await kind.connect(name); } catch (e: any) { await post({ type: 'error', text: `${name}: ${e?.message ?? e}` }); } }
       break;
     }
     case 'delete': {
       const ok = await vscode.window.showWarningMessage(`Remove ${kind.label} controller "${m.name}" and forget its password?`, { modal: true }, 'Remove');
-      if (ok) await kind.remove(m.name);
+      if (ok && m.name) await kind.remove(m.name);
       break;
     }
-    case 'connect': try { await kind.connect(m.name); } catch (e: any) { await post({ type: 'error', text: `${m.name}: ${e?.message ?? e}` }); } break;
-    case 'disconnect': await kind.disconnect(m.name); break;
+    case 'connect': if (!m.name) break; try { await kind.connect(m.name); } catch (e: any) { await post({ type: 'error', text: `${m.name}: ${e?.message ?? e}` }); } break;
+    case 'disconnect': if (m.name) await kind.disconnect(m.name); break;
     case 'action': {
-      const r = await kind.runAction?.(String(m.id), m.profile ?? {}, m.password || undefined);
+      const r = await kind.runAction?.(m.id ?? '', m.profile, m.password);
       await post({ type: 'kindValues', values: r?.values, text: r?.text });
       break;
     }
@@ -114,11 +141,11 @@ function brandsForView() {
   return [{ id: 'fanuc', label: 'FANUC' }, ...connectionKinds().map(k => ({ id: k.id, label: k.label, fields: k.fields(), defaults: k.defaults(), note: k.note, actions: k.actions?.() ?? [] }))];
 }
 
-function toProfile(p: any): RobotProfile {
+function toProfile(p: Record<string, string | number | boolean>): RobotProfile {
   return {
     name: String(p.name ?? '').trim(), host: String(p.host ?? '').trim(),
     httpPort: Number(p.httpPort) || 80, ftpPort: Number(p.ftpPort) || 21, ftpUser: String(p.ftpUser ?? ''),
-    device: String(p.device || 'MD:'), useFtp: !!p.useFtp, pollIntervalMs: Math.max(1000, Number(p.pollIntervalMs) || 5000),
+    device: String(p.device || 'MD:'), useFtp: !!p.useFtp, pollIntervalMs: pollIntervalOf(p.pollIntervalMs),
     autoConnect: !!p.autoConnect, autoRefresh: !!p.autoRefresh,
   };
 }
@@ -139,7 +166,7 @@ function hintFor(err: string, p: RobotProfile): string {
   return connectionHint(err, p) ?? 'See the RUKUS Robotic Extensions output channel for the full log.';
 }
 
-function html(): string {
+function html(nonce: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${WEBVIEW_BASE_CSS}
   body { padding: 14px 18px }
   h1 { font-size: 16px; margin: 0 0 12px } h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .75; margin: 16px 0 8px }
@@ -183,7 +210,7 @@ function html(): string {
       <label>Device</label><input type="text" id="device" value="MD:">
       <label>Auto-connect</label><div><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="auto"> connect when VS Code opens</label><div class="help">Connecting only checks that the controller answers; it reads no data.</div></div>
       <label>Auto-refresh</label><div><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="autoRefresh"> keep re-reading what I have opened</label><div class="help">Off by default. The controller generates each diagnostic file on request, so this is continuous load on the robot for as long as VS Code is open.</div></div>
-      <label>Refresh every</label><div class="inline"><input type="range" id="poll" min="1000" max="30000" step="500" value="5000" style="flex:1"><span id="pollLabel">5.0 s</span></div>
+      <label>Refresh every</label><div class="inline"><input type="range" id="poll" min="${MIN_POLL_MS}" max="30000" step="500" value="5000" style="flex:1"><span id="pollLabel">5.0 s</span></div>
     </div>
     <div class="grid" id="kindGrid" style="display:none"></div>
     <div class="actions" id="kindActions" style="display:none"></div>
@@ -200,7 +227,7 @@ function html(): string {
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
 ${ACTIVATE_JS}
   const $ = id => document.getElementById(id);

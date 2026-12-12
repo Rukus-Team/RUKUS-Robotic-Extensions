@@ -1,3 +1,13 @@
+/* run.ts - RUKUS Robotic Extensions
+ * The test runner: corpus checks and every *.test.ts, host-free (npm test).
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - the folderPick tests are wired in
+ *          2026-12-11 Samuel Martinez - the vaFiles and keyedDebounce tests are wired in
+ *          2026-12-11 Samuel Martinez - the runProcess tests are wired in
+ *          2026-12-11 Samuel Martinez - the webview-message tests are wired in
+ *          2026-12-11 Samuel Martinez - the FTP stand-in, remote-name and write-gate tests are wired in
+ * Known issues: none
+ */
 /**
  * Corpus test: parse every .ls / .kl / .va file found under the given folders
  * (default: ../reference-backup and ../Robotic Utility Kit/RUKUS.Tests/TestData)
@@ -46,6 +56,8 @@ import { buildXref, xrefFindings, xrefCsv } from '@fanuc/tools/xref';
 import * as oniguruma from 'vscode-oniguruma';
 import * as vsctm from 'vscode-textmate';
 import { run as runPositionDiff } from './positionDiff.test';
+import { run as runMotionLine } from './motionLine.test';
+import { run as runEditLine } from './editLine.test';
 import { run as runPositionFormat } from './positionFormat.test';
 import { run as runCommentSync } from './commentSync.test';
 import { run as runProgramTemplates } from './programTemplates.test';
@@ -62,6 +74,14 @@ import { run as runIssue5 } from './issue5.test';
 import { run as runVersionId } from './versionId.test';
 import { run as runRobotSafety } from './robotSafety.test';
 import { run as runReliability } from './reliability.test';
+import { run as runFtpFanuc } from './ftpFanuc.test';
+import { run as runRemoteNames } from './remoteNames.test';
+import { run as runFolderPick } from './folderPick.test';
+import { run as runWriteGate } from './writeGate.test';
+import { run as runWebviewMessages } from './webviewMessages.test';
+import { run as runRunProcess } from './runProcess.test';
+import { run as runVaFiles } from './vaFiles.test';
+import { run as runKeyedDebounce } from './keyedDebounce.test';
 import { run as runContainersHardening } from './containersHardening.test';
 import { run as runSnapshotSync } from './snapshotSync.test';
 import { run as runTransferQueue } from './transferQueue.test';
@@ -107,7 +127,7 @@ import { run as runWalkthrough } from './walkthrough.test';
 const roots = process.argv.slice(2).length ? process.argv.slice(2) : [
   path.resolve(__dirname, '..', '..', 'reference-backup'),
   path.resolve(__dirname, '..', '..', 'Robotic Utility Kit', 'RUKUS.Tests', 'TestData'),
-  // three programs off a V8.30 SpotTool+ controller: [index:state:comment] I/O, --eg: lines, untaught positions
+  // a synthetic program in a V8.30 SpotTool+ listing's layout: [index:state:comment] I/O, --eg: lines, untaught positions
   path.resolve(__dirname, '..', 'test', 'fixtures-v830'),
 ];
 
@@ -1843,6 +1863,14 @@ if (backupDir) {
   runVersionId(check);
   await runRobotSafety(check);
   await runReliability(check);
+  await runFtpFanuc(check);
+  runRemoteNames(check);
+  runFolderPick(check);
+  await runWriteGate(check);
+  runWebviewMessages(check);
+  await runRunProcess(check);
+  await runVaFiles(check);
+  await runKeyedDebounce(check);
   await runContainersHardening(check);
   await runSnapshotSync(check);
 await runTransferQueue(check);
@@ -1852,6 +1880,8 @@ await runProtocol(check);
   runFtpScript(check);
   runFlowExport(check);
 runMenuContext(check);
+  runMotionLine(check);
+  runEditLine(check);
   runLint(check, fs.existsSync(ref) ? ref : undefined);
   runRukusLayout(check);
   runRukusStore(check);

@@ -1,3 +1,10 @@
+/* index.ts - RUKUS Robotic Extensions
+ * The FANUC live commands: connect, Get, open/download robot files, backups, find robots.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - Backup saves a listed file only under a plain name inside the backup folder
+ *          2026-12-11 Samuel Martinez - Open Robot File checks the file name it is given
+ * Known issues: none
+ */
 /**
  * Live (read-only, on-demand) tier wiring: robot manager, fanuc:// file system,
  * Robots view, running-line marker, commands.
@@ -30,6 +37,7 @@ import { createCellView, shownBrands } from '../views/sideBar';
 import { commandRegistrar } from '../commandBoundary';
 import { brandForFile } from '../brand';
 import type { FetchKind } from './types';
+import { isSafeFileName, pathUnder } from './remoteNames';
 
 export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotManager {
   const robots = new RobotManager(ctx, s.output, s.transfers);
@@ -184,7 +192,7 @@ export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotMa
       searchFanucControllers({ adapters: scope.adapters, wifi: scope.wifi, hosts: scope.hosts, local: scope.hosts ? [] : undefined, signal: token, progress, missed: m => missed.push(m) }));
     logScanResult('FANUC', scope, found.map(f => `${f.host}:${f.port} ${f.hostname ?? ''} ${f.robotNo ?? ''}`.trim()), missed);
     const owner = (host: string) => robots.list().find(c => c.profile.host === host);
-    const items: Array<vscode.QuickPickItem & { f?: FanucFound; range?: boolean }> = found.map(f => ({
+    const items: (vscode.QuickPickItem & { f?: FanucFound; range?: boolean })[] = found.map(f => ({
       label: f.hostname ?? f.host,
       description: `${f.host}${f.robotNo ? ` \u00b7 ${f.robotNo}` : ''} \u00b7 ${f.ftpOnly ? 'FTP only' : f.source === 'local' ? 'this PC' : f.source === 'wifi' ? 'WiFi' : 'wired'}`,
       detail: owner(f.host) ? `already added as ${owner(f.host)!.profile.name}` : undefined,
@@ -395,6 +403,8 @@ export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotMa
       const pick = await vscode.window.showQuickPick(items, { placeHolder: `File on ${name} ${c.profile.device}`, matchOnDescription: true });
       if (!pick) return; file = pick.label;
     }
+    // a file name passed in (a webview, a command link) is checked like any outside text
+    if (typeof file !== 'string' || !isSafeFileName(file)) { void vscode.window.showWarningMessage(`"${String(file).slice(0, 80)}" is not a controller file name, so nothing was opened.`); return; }
     fs.invalidate(robotUri(name, c.profile.device, file));
     const doc = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Opening ${file} from ${name}` },
@@ -536,12 +546,15 @@ export function registerLive(ctx: vscode.ExtensionContext, s: Services): RobotMa
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Backing up ${name}`, cancellable: true }, async (progress, token) => {
         const writes: Thenable<void>[] = [];
         try {
-          await robots.readBinaryMany(c.profile, files.map(f => f.name), c.profile.device, (fname, result, i) => {
+          await robots.readBinaryMany(c.profile, files, c.profile.device, (fname, result, i) => {
             item.report(`${fname} (${i + 1}/${files.length})`, (i + 1) / files.length);
             progress.report({ message: `${fname} (${i + 1}/${files.length})`, increment: 100 / files.length });
-            if ('data' in result) { ok++; writes.push(vscode.workspace.fs.writeFile(vscode.Uri.joinPath(dest, fname.toLowerCase()), result.data).then(undefined, e => { ok--; failed++; failedNames.push(fname); robots.log(name, `backup: could not save ${fname}: ${e?.message ?? e}`); })); }
+            // a listed name is outside text: it is saved only as a plain file name inside the backup folder
+            const target = pathUnder(dest.fsPath, fname.toLowerCase());
+            if (!target) { failed++; failedNames.push(fname); robots.log(name, `backup: ${JSON.stringify(fname)} is not a controller file name; not saved`); return; }
+            if ('data' in result) { ok++; writes.push(vscode.workspace.fs.writeFile(vscode.Uri.file(target), result.data).then(undefined, e => { ok--; failed++; failedNames.push(fname); robots.log(name, `backup: could not save ${fname}: ${e?.message ?? e}`); })); }
             else { failed++; failedNames.push(fname); robots.log(name, `backup: ${fname} failed: ${result.error}`); }
-          }, () => token.isCancellationRequested || signal.aborted);
+          }, { isCancelled: () => token.isCancellationRequested || signal.aborted });
         } catch (e: any) {
           robots.log(name, `backup: session ended early: ${e?.message ?? e}`);
           vscode.window.showWarningMessage(`The connection to ${name} dropped part-way through: ${e?.message ?? e}. ${ok} file(s) were saved.`);

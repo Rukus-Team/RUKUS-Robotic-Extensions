@@ -67,7 +67,7 @@ export function planCommentSync(prog: TpProgram, source: CommentSource): Comment
 export interface ProgramPlan { name: string; plan: CommentSyncPlan }
 
 /** the same, over several programs (a backup); programs with nothing to change are omitted */
-export function planCommentSyncMany(programs: Array<{ name: string; prog: TpProgram }>, source: CommentSource): { programs: ProgramPlan[]; total: number; byKind: Record<string, number> } {
+export function planCommentSyncMany(programs: { name: string; prog: TpProgram }[], source: CommentSource): { programs: ProgramPlan[]; total: number; byKind: Record<string, number> } {
   const out: ProgramPlan[] = [];
   const byKind: Record<string, number> = {};
   let total = 0;
@@ -84,7 +84,7 @@ export function planCommentSyncMany(programs: Array<{ name: string; prog: TpProg
 /** apply a plan to text (tests, and anywhere an editor is not involved); edits are right-to-left per line */
 export function applyCommentEdits(text: string, edits: CommentEdit[]): string {
   const lines = text.split(/\r?\n/);
-  const eol = /\r\n/.test(text) ? '\r\n' : '\n';
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const byLine = new Map<number, CommentEdit[]>();
   for (const e of edits) { const a = byLine.get(e.line) ?? []; a.push(e); byLine.set(e.line, a); }
   for (const [line, es] of byLine) {

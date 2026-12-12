@@ -232,8 +232,8 @@ function ensureTerminator(raw: string, nextContinues: boolean, enabled: boolean)
 
 export interface LabelRenumberResult {
   /** character-level replacements: [line, col, len, newText] */
-  edits: Array<{ line: number; col: number; len: number; newText: string }>;
-  mapping: Array<{ from: number; to: number }>;
+  edits: { line: number; col: number; len: number; newText: string }[];
+  mapping: { from: number; to: number }[];
   /** labels referenced indirectly (JMP LBL[R[n]]) that cannot be followed */
   indirectJumps: number;
 }
@@ -266,7 +266,7 @@ export function renumberLabels(text: string, opts: { start: number; step: number
 /** Apply LineEdits to text (used by tests and by the "copy without positions" command). */
 export function applyLineEdits(text: string, edits: LineEdit[]): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const lines: Array<string | undefined> = text.split(/\r?\n/);
+  const lines: (string | undefined)[] = text.split(/\r?\n/);
   for (const e of edits) lines[e.line] = e.remove ? undefined : e.newText;
   return lines.filter((l): l is string => l !== undefined).join(eol);
 }
@@ -339,7 +339,7 @@ export function commentScaffold(prev: TpLine | undefined, scaffoldRaw: string): 
     const contHead = head.replace(/\d/g, ' ');
     return { newText: `${contHead}   ;`, caretCol: contHead.length + 2, stripPrevTerminator: /;\s*$/.test(prev.raw) };
   }
-  if (!/^!/.test(prev.body)) return undefined;
+  if (!prev.body.startsWith('!')) return undefined;
   if (!prev.body.slice(1).trim()) return undefined;
   return { newText: `${head}  ! ;`, caretCol: head.length + 3, stripPrevTerminator: false };
 }

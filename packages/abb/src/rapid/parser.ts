@@ -686,7 +686,7 @@ export function parseRapid(text: string, opts: RapidParseOptions = {}): RapidMod
         return;
       case 'PROC': case 'FUNC': case 'TRAP': {
         closeRoutinesBefore();
-        const kind = U as RapidRoutineKind;
+        const kind = U;
         let k = p + 1;
         let returnType: string | undefined;
         if (kind === 'FUNC' && T[k]?.kind === 'ident') { returnType = T[k].text; k++; }
@@ -791,8 +791,8 @@ export function parseRapid(text: string, opts: RapidParseOptions = {}): RapidMod
       }
       case 'ERROR': case 'UNDO': case 'BACKWARD': {
         const tp = top();
-        if (!tp || !tp.routine) problem('rapid.misplaced', `${t.text} handler must be at the top level of a routine.`, tokSpan(t));
-        const h: RapidHandler = { kind: U as RapidHandler['kind'], span: tokSpan(t), line: t.line };
+        if (!tp?.routine) problem('rapid.misplaced', `${t.text} handler must be at the top level of a routine.`, tokSpan(t));
+        const h: RapidHandler = { kind: U, span: tokSpan(t), line: t.line };
         p++;
         if (U === 'ERROR' && isOp(T[p], '(') && T[p].line === t.line) {
           const c = matchClose(p);
@@ -1077,7 +1077,7 @@ export interface JointTargetValue {
 }
 
 const nums = (v: RapidValue | undefined, n: number): number[] | undefined =>
-  Array.isArray(v) && v.length === n && v.every(x => typeof x === 'number') ? (v as number[]) : undefined;
+  Array.isArray(v) && v.length === n && v.every(x => typeof x === 'number') ? (v) : undefined;
 
 /** `[[x,y,z],[q1,q2,q3,q4],[cf1,cf4,cf6,cfx],[eax_a,...,eax_f]]` -> numbers, or undefined when it is not that shape. */
 export function parseRobTarget(text: string): RobTargetValue | undefined {

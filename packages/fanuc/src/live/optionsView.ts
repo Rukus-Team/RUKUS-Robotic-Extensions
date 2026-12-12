@@ -1,3 +1,9 @@
+/* optionsView.ts - RUKUS Robotic Extensions
+ * Software options webview.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * What software options a controller has - the extension's version of RUKUS's "Installed
  * Options" in Robot Info. Read from MD:ORDERFIL.DAT (live), or from the orderfil.dat in a backup
@@ -13,7 +19,7 @@ import type { RobotManager } from '@core/live/robotManager';
 import { escapeHtml } from '@core/util';
 import { gated } from '@core/experimental';
 import { boundRobot, profileNamed } from '@core/robotBinding';
-import { WEBVIEW_BASE_CSS, LIST_LIMIT_JS, emptyState, withCsp } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, LIST_LIMIT_JS, emptyState, withCsp, scriptTag } from '@core/webviewStyle';
 import { ORDER_FILE, readControllerOptions, parseOrderFile, optionHighlights, type ControllerOption } from './controllerOptions';
 import { describeOption } from '@core/live/optionInfo';
 import { showOptionPanel } from '@core/live/optionPanel';
@@ -95,7 +101,7 @@ async function chooseSource(s: FanucServices, robots: RobotManager, name?: strin
     return { title: n, where: `read from ${n} (${c!.profile.host}) · MD:${ORDER_FILE}`, options };
   };
   if (name && robots.get(name)?.state === 'connected') return live(name);
-  const items: Array<vscode.QuickPickItem & { run: () => Promise<Source | undefined> }> = [];
+  const items: (vscode.QuickPickItem & { run: () => Promise<Source | undefined> })[] = [];
   for (const c of robots.connected()) items.push({ label: `$(plug) ${c.profile.name}`, description: `${c.profile.host} · live`, run: () => live(c.profile.name) });
   for (const d of s.data.datasets) {
     const f = backupOrderFile(d.folder);
@@ -121,15 +127,15 @@ function openPanel(ctx: vscode.ExtensionContext, robots: RobotManager, src: Sour
       if (m.refresh) {
         const c = robots.get(src.title);
         const fresh = c?.state === 'connected' ? await readControllerOptions(robots, c.profile, true) : undefined;
-        if (fresh) { src.options = fresh; robots.setOptions(src.title, fresh, optionHighlights(fresh)); panel!.webview.html = withCsp(render(src), panel!.webview.cspSource); }
+        if (fresh) { src.options = fresh; robots.setOptions(src.title, fresh, optionHighlights(fresh)); panel!.webview.html = withCsp(n => render(src, n), panel!.webview.cspSource); }
         else vscode.window.showWarningMessage(`${src.title} is not connected, so the list was not read again.`);
       }
     }, null, ctx.subscriptions);
   }
-  panel.webview.html = withCsp(render(src), panel.webview.cspSource);
+  panel.webview.html = withCsp(n => render(src, n), panel.webview.cspSource);
 }
 
-function render(src: Source): string {
+function render(src: Source, nonce: string): string {
   const hl = optionHighlights(src.options);
   const live = src.where.startsWith('read from');
   const rows = src.options.map((o, i) => `<tr tabindex="-1" class="click" data-i="${i}" title="${escapeHtml(describeOption('FANUC', FANUC_OPTION_DOCS, o.code, o.name, fanucCodeNote).short)} Click for more." data-search="${escapeHtml((o.code + ' ' + o.name).toLowerCase())}"><td class="mono code">${escapeHtml(o.code)}</td><td>${escapeHtml(o.name)}</td></tr>`).join('');
@@ -151,7 +157,7 @@ ${src.options.length ? `<div class="bar"><input id="q" type="search" placeholder
 <span class="count" id="count"></span><button id="copy" title="Copy the options shown, one per line">Copy</button>${live ? '<button id="refresh" title="Read the list from the robot again">Refresh</button>' : ''}</div>
 <div class="rc-scroll"><table><thead><tr><th>Code</th><th>Option</th></tr></thead><tbody>${rows}</tbody></table></div><div id="lim"></div>`
   : emptyState('No options listed', `${ORDER_FILE} had no option lines.`)}
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
 ${LIST_LIMIT_JS}
   const q = document.getElementById('q'), count = document.getElementById('count');

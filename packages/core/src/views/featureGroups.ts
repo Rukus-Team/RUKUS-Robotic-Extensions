@@ -1,3 +1,9 @@
+/* featureGroups.ts - RUKUS Robotic Extensions
+ * Every contributed command, grouped by what somebody is trying to do (the What Can I Do Here? picker).
+ * Created 2026-10-04 | Modified 2026-12-10
+ * Updates: 2026-12-10 Samuel Martinez - Open In Terminal With FTP is listed under FTP scripts
+ * Known issues: none
+ */
 /**
  * Every command the extension contributes, sorted by what somebody is trying to DO.
  *
@@ -23,7 +29,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
   },
   {
     title: 'Edit this TP program', hint: 'numbering, comments, motion lines',
-    commands: ['robotCode.compare.clean', 'robotCode.compare.options', 'robotCode.knowledge.insertBlock', 'robotCode.knowledge.setKind', 'robotCode.tp.renumber', 'robotCode.tp.toggleAutoRenumber', 'robotCode.tp.renumberOnes', 'robotCode.tp.applyCustomStyle', 'robotCode.tp.applyControllerStyle', 'robotCode.tp.renumberLabels', 'robotCode.tp.gotoLabel', 'robotCode.tp.here', 'robotCode.tp.toggleRemark', 'robotCode.tp.insertBanner', 'robotCode.tp.insertHeader', 'robotCode.tp.insertTemplate', 'robotCode.tp.syncCommentsFromController', 'robotCode.tp.convertMotion', 'robotCode.tp.scaleSpeeds', 'robotCode.tp.setTermination'],
+    commands: ['robotCode.compare.clean', 'robotCode.compare.options', 'robotCode.knowledge.insertBlock', 'robotCode.knowledge.setKind', 'robotCode.tp.renumber', 'robotCode.tp.toggleAutoRenumber', 'robotCode.tp.renumberOnes', 'robotCode.tp.applyCustomStyle', 'robotCode.tp.applyControllerStyle', 'robotCode.tp.renumberLabels', 'robotCode.tp.gotoLabel', 'robotCode.tp.here', 'robotCode.tp.toggleRemark', 'robotCode.tp.insertBanner', 'robotCode.tp.insertHeader', 'robotCode.tp.insertTemplate', 'robotCode.tp.syncCommentsFromController', 'robotCode.tp.editLine', 'robotCode.tp.convertMotion', 'robotCode.tp.changeSpeed', 'robotCode.tp.scaleSpeeds', 'robotCode.tp.setTermination'],
   },
   {
     title: 'Positions and frames', hint: 'teach, offset, convert, mirror, clean up',
@@ -49,7 +55,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     title: 'Backups and robot containers', hint: 'controller data, snapshots, working copy against snapshot',
     commands: ['robotCode.cell.open', 'robotCode.data.refresh', 'robotCode.data.removeBackupFolder', 'robotCode.data.restoreBackupFolders', 'robotCode.data.snapshotFromBackup', 'robotCode.views.toggleLatestOnly'],
   },
-  { title: 'FTP scripts', hint: 'right-click files or a folder: an mget or mput line with every name, for a plain ftp prompt, no robot connection needed', commands: ['robotCode.ftp.mgetScript', 'robotCode.ftp.mputScript'] },
+  { title: 'FTP scripts', hint: 'right-click files or a folder: an mget or mput line with every name, for a plain ftp prompt, no robot connection needed', commands: ['robotCode.ftp.mgetScript', 'robotCode.ftp.mputScript', 'robotCode.ftp.openTerminal'] },
   { title: 'Lint', hint: 'every TP, KAREL and RAPID program in a folder at once; rules in .robotlint.json (robot-lint runs the same from a command line)', commands: ['robotCode.lint.folder', 'robotCode.lint.clear', 'robotCode.lint.createConfig'] },
   { title: 'KAREL', hint: 'check, then compile with ktrans; look up any built-in, statement or directive', commands: ['robotCode.karel.precheck', 'robotCode.karel.compile', 'robotCode.karel.showFlow', 'robotCode.karel.showReference'] },
   { title: 'ABB RAPID (experimental)', hint: 'on in workspaces with ABB files (or robotCode.abb.enabled): modules, navigation, reports, controllers', commands: ['robotCode.rapid.refresh', 'robotCode.rapid.gotoLabel', 'robotCode.rapid.showCallGraph', 'robotCode.abb.unusedRoutines', 'robotCode.abb.xrefReport', 'robotCode.abb.compareBackups', 'robotCode.rapid.setIndentation', 'robotCode.abb.addController', 'robotCode.abb.editController', 'robotCode.abb.connect', 'robotCode.abb.refresh', 'robotCode.abb.disconnect', 'robotCode.abb.removeController', 'robotCode.abb.forgetIdentity', 'robotCode.abb.findVirtualControllers', 'robotCode.abb.searchControllers', 'robotCode.abb.lookupEvent', 'robotCode.abb.convertTarget', 'robotCode.abb.backup', 'robotCode.abb.openPage', 'robotCode.abb.showEventLog', 'robotCode.abb.showSignals', 'robotCode.abb.showRapidData', 'robotCode.abb.setSpeed', 'robotCode.abb.motorsOn', 'robotCode.abb.motorsOff', 'robotCode.abb.startRapid', 'robotCode.abb.stopRapid', 'robotCode.abb.resetProgramPointer', 'robotCode.abb.loadModule', 'robotCode.abb.unloadModule', 'robotCode.abb.setSignal', 'robotCode.abb.setRapidData', 'robotCode.abb.requestWriteAccess', 'robotCode.abb.releaseWriteAccess'] },

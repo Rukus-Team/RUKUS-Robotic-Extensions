@@ -1,3 +1,12 @@
+/* reliability.test.ts - RUKUS Robotic Extensions
+ * Reliability: webview CSP, contrast, RWS deadlines, size caps, cancel, resend after reset.
+ * Created 2026-10-12 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - no process is started from a command string
+ *          2026-12-11 Samuel Martinez - no webview message handler takes any
+ *          2026-12-11 Samuel Martinez - a <script> injected through the data gets no nonce
+ *          2026-12-11 Samuel Martinez - a write on a reset RWS connection is not resent
+ * Known issues: none
+ */
 /**
  * Reliability and UX fixes (2026-10-11): how a caught failure becomes log text, which failures
  * the process-wide rejection hook keeps, and the RWS client's deadline, size cap and cancel
@@ -10,8 +19,8 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { errorMessage, errorDetail, isOwnFailure, commandFailure } from '@core/errors';
-import { RwsClient, rwsDeadlineMs } from '@abb/rws/client';
-import { withCsp, webviewCsp, webviewNonce, ACTIVATE_JS } from '@core/webviewStyle';
+import { RwsClient, rwsDeadlineMs, resendsAfterReset } from '@abb/rws/client';
+import { withCsp, webviewCsp, webviewNonce, scriptTag, ACTIVATE_JS } from '@core/webviewStyle';
 
 function walkTs(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -23,14 +32,19 @@ function walkTs(dir: string, out: string[] = []): string[] {
 
 function runCsp(check: (cond: unknown, msg: string) => void): void {
   const src = 'vscode-webview://abc';
-  const page = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>b{}</style></head><body><script>go()</script><SCRIPT type="module">x()</SCRIPT><scripts-are-not-this></scripts-are-not-this></body></html>';
+  const page = (n: string) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>b{}</style></head><body>${scriptTag(n)}go()</script><scripts-are-not-this></scripts-are-not-this></body></html>`;
   const out = withCsp(page, src, 'N0nce+/=');
   check(out.startsWith('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy"'), 'withCsp: the policy is the first thing in <head>');
   check(out.includes(`script-src 'nonce-N0nce+/='`) && out.includes(`default-src 'none'`) && out.includes(`style-src ${src} 'unsafe-inline'`) && out.includes(`img-src ${src} data:`) && out.includes(`font-src ${src}`), `withCsp: the policy lists what a page may load (${webviewCsp(src, 'N0nce+/=')})`);
-  check(out.includes('<script nonce="N0nce+/=">go()') && out.includes('<script nonce="N0nce+/=" type="module">x()'), 'withCsp: every <script> carries the nonce, any case');
-  check(out.includes('<scripts-are-not-this>'), 'withCsp: only real <script> tags are touched');
-  check(withCsp('<p>x</p>', src, 'n').startsWith('<meta http-equiv="Content-Security-Policy"'), 'withCsp: a page without <head> still gets the policy');
-  check(withCsp('<!DOCTYPE html><p>x</p>', src, 'n').startsWith('<!DOCTYPE html><meta'), 'withCsp: ...after the doctype, so the page stays in standards mode');
+  check(out.includes('<script nonce="N0nce+/=">go()'), 'withCsp: the template\'s own script carries the nonce');
+  check(out.includes('<scripts-are-not-this>'), 'withCsp: other tags are left alone');
+  // A program, controller or file name that carries a <script> into the data must not get the nonce
+  const injected = '<script>steal()</script><SCRIPT type="module">x()</SCRIPT>';
+  const withData = withCsp(n => `<!DOCTYPE html><html><head></head><body><p>${injected}</p>${scriptTag(n)}go()</script></body></html>`, src, 'N0nce');
+  check(withData.includes(`<p>${injected}</p>`) && (withData.match(/nonce="N0nce"/g) ?? []).length === 1, `withCsp: a <script> injected through the data gets no nonce (${withData.slice(0, 300)})`);
+  check(withCsp(() => '<p>x</p>', src, 'n').startsWith('<meta http-equiv="Content-Security-Policy"'), 'withCsp: a page without <head> still gets the policy');
+  check(withCsp(() => '<!DOCTYPE html><p>x</p>', src, 'n').startsWith('<!DOCTYPE html><meta'), 'withCsp: ...after the doctype, so the page stays in standards mode');
+  check(scriptTag('a"b') === '<script nonce="a&quot;b">', 'scriptTag: the nonce is quoted safely');
   check(webviewNonce() !== webviewNonce() && /^[A-Za-z0-9+/]{22}==$/.test(webviewNonce()), 'webviewNonce: a fresh 128-bit base64 nonce each time');
 
   // ---- keyboard access (the client script, against a stand-in element) ----
@@ -75,12 +89,17 @@ function runCsp(check: (cond: unknown, msg: string) => void): void {
   if (!fs.existsSync(root)) return;
   for (const file of walkTs(root)) {
     const text = fs.readFileSync(file, 'utf8');
+    // a process starts from an argument list, never a command string a shell parses (D15)
+    const shellCall = /(?<![.\w])execSync?\(|import \{[^}]*\bexec(?:Sync)?\b[^}]*\} from 'node:child_process'|require\('child_process'\)|shell:\s*true/.exec(text);
+    check(!shellCall, `${path.relative(root, file)}: no process started from a command string${shellCall ? ` (${shellCall[0]})` : ''}`);
     if (!/enableScripts: true/.test(text)) continue;
     const rel = path.relative(root, file);
     check(/withCsp\(/.test(text), `${rel}: a webview with scripts sets its HTML through withCsp`);
     check(/localResourceRoots: \[\]/.test(text), `${rel}: a webview loads no local files (localResourceRoots: [])`);
     const handler = /<[a-z][^<>]*\son(?:click|change|input|keydown|keyup|submit|load|dblclick|mouse\w+|focus|blur|wheel)\s*=/i.exec(text);
     check(!handler, `${rel}: no inline event handler attributes${handler ? ` (${handler[0].slice(0, 60)})` : ''}`);
+    check(!/onDidReceiveMessage\(\s*(?:async\s*)?\(\w+: any\)/.test(text), `${rel}: webview messages are parsed, not taken as any`);
+    check(!/^\s*<script>/m.test(text), `${rel}: the page's scripts open with scriptTag(nonce), not a bare <script>`);
   }
 }
 
@@ -158,6 +177,37 @@ async function runRws(check: (cond: unknown, msg: string) => void): Promise<void
     check((await c.bytes('/ok')).toString() === 'fine', 'RWS: the client works again after a cancel');
   } finally {
     for (const t of trickles) clearInterval(t);
+    server.closeAllConnections();
+    await new Promise<void>(r => server.close(() => r()));
+  }
+  await runRwsNoWriteResend(check);
+}
+
+/** A kept-alive connection the controller resets: a GET is sent again, a write never is. */
+async function runRwsNoWriteResend(check: (cond: unknown, msg: string) => void): Promise<void> {
+  check(resendsAfterReset('GET') && resendsAfterReset('HEAD') && !['POST', 'PUT', 'DELETE'].some(resendsAfterReset), 'only a read is resent after a reset');
+  const seen: string[] = [];
+  let resetNext = false;
+  const server = http.createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    // the controller drops the kept-alive connection on this request (as one closed while idle)
+    if (resetNext) { resetNext = false; req.socket.destroy(); return; }
+    res.writeHead(204); res.end();
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as AddressInfo).port;
+  const client = new RwsClient({ host: '127.0.0.1', port, user: 'u', password: 'p', timeoutMs: 1000 });
+  try {
+    await client.bytes('/rw/system');          // opens the kept-alive connection
+    resetNext = true;
+    const writeError = await rejection(client.setSpeedRatio(50));
+    const posts = seen.filter(s => s.startsWith('POST')).length;
+    check(!!writeError && posts === 1, `a write on a reset connection is reported, not sent again: ${writeError}; ${seen.join(', ')}`);
+    await client.bytes('/rw/system');          // a kept-alive connection again
+    resetNext = true;
+    const read = await rejection(client.bytes('/rw/system'));
+    check(read === undefined && seen.filter(s => s === 'GET /rw/system').length === 4, `a read on a reset connection is sent once more: ${read ?? 'ok'}; ${seen.join(', ')}`);
+  } finally {
     server.closeAllConnections();
     await new Promise<void>(r => server.close(() => r()));
   }

@@ -1,10 +1,16 @@
+/* flowRender.ts - RUKUS Robotic Extensions
+ * Program Flow layout and page.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The Program Flow drawing, free of the editor: how big each block is, where it goes (layout), and the page that
  * shows it (render). flowView.ts puts the page in a webview; flowExport.ts makes the files to share (a web page, a
  * PDF, a draw.io diagram) from the same layout.
  */
 import { edgeCaption, type FlowGraph, type FlowNode } from './flow';
-import { WEBVIEW_BASE_CSS } from '@core/webviewStyle';
+import { WEBVIEW_BASE_CSS, scriptTag } from '@core/webviewStyle';
 
 /** `&`, `<`, `>` and `"` as entities (the same as @core/util's, which needs the editor) */
 export function escapeHtml(s: string): string {
@@ -146,8 +152,9 @@ export function layout(g: FlowGraph): { placed: Placed[]; width: number; height:
  * The page of one flowchart. In the editor (`standalone` false) it talks to the extension: a click reveals the line,
  * the buttons copy or save. `standalone` is the same drawing as a file anyone opens in a browser: its own colours
  * (no editor theme to take them from), pan, zoom, Fit and Print, and nothing that needs the extension.
+ * In the editor the page's script carries `nonce` (from withCsp); the standalone file has no CSP and needs none.
  */
-export function render(g: FlowGraph, name: string, standalone = false): string {
+export function render(g: FlowGraph, name: string, standalone = false, nonce = ''): string {
   const { placed, width, height, rails } = layout(g);
   const nodeSvg = placed.map(p => {
     const n = p.n;
@@ -249,7 +256,7 @@ export function render(g: FlowGraph, name: string, standalone = false): string {
   <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="arrow-back" class="back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
 </defs><g id="root">${edgeSvg}${nodeSvg}</g></svg>
-<script>
+${nonce ? scriptTag(nonce) : '<script>'}
   const vscode = ${standalone ? '{ postMessage() {} }' : 'acquireVsCodeApi()'};
   const svg = document.getElementById('view'), root = document.getElementById('root');
   const W = ${width}, H = ${height};

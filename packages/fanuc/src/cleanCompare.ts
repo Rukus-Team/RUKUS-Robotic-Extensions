@@ -13,7 +13,7 @@ import { parseTp } from './tp/parser';
 
 export type CompareIgnore = 'lineNumbers' | 'terminators' | 'spacing' | 'header' | 'names' | 'commentLines' | 'positions' | 'case';
 
-export const COMPARE_IGNORES: Array<{ id: CompareIgnore; label: string; detail: string; byDefault: boolean }> = [
+export const COMPARE_IGNORES: { id: CompareIgnore; label: string; detail: string; byDefault: boolean }[] = [
   { id: 'lineNumbers', label: 'Line numbers', detail: 'the `  12:` in front of every TP line - a line added near the top renumbers all the others', byDefault: true },
   { id: 'terminators', label: 'Line terminators', detail: 'the ` ;` at the end of a TP line', byDefault: true },
   { id: 'spacing', label: 'Spacing', detail: 'spaces at the start and end of a line, and runs of spaces or tabs inside it', byDefault: true },

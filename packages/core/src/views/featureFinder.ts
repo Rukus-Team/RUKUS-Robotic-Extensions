@@ -31,8 +31,8 @@ export function registerFeatureFinder(ctx: vscode.ExtensionContext) {
       for (const id of ids) {
         const c = titles.get(id);
         if (!c) continue;   // running against an older manifest until the window is reloaded
-        const icon = typeof c.icon === 'string' && /^\$\(/.test(c.icon) ? `${c.icon} ` : '';
-        const needsTp = /^robotCode\.tp\./.test(id) && id !== 'robotCode.tp.newProgram' && !tp;
+        const icon = typeof c.icon === 'string' && c.icon.startsWith('$(') ? `${c.icon} ` : '';
+        const needsTp = id.startsWith('robotCode.tp.') && id !== 'robotCode.tp.newProgram' && !tp;
         items.push({ label: `${icon}${c.title}`, description: [keys.get(id), needsTp ? 'open a TP program first' : ''].filter(Boolean).join('  ·  '), detail: undefined, run: id });
       }
     }

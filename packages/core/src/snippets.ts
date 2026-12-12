@@ -128,7 +128,7 @@ export function blockContinuation(lang: SnippetLanguage, tails: readonly BlockTa
   const head = m[1].toUpperCase(), typed = m[3];
   const between = m[2];
   // the keyword is its own word: `IF (x)TH` and `IF xTH` are not it
-  if (!/\s$/.test(between) && !(lang === 'tp' && /\)$/.test(between))) return undefined;
+  if (!/\s$/.test(between) && !(lang === 'tp' && between.endsWith(')'))) return undefined;
   const cond = between.trim();
   if (!cond || UNFINISHED.test(cond)) return undefined;
   if ((cond.match(/\(/g)?.length ?? 0) !== (cond.match(/\)/g)?.length ?? 0)) return undefined;

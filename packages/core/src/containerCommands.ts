@@ -1,3 +1,9 @@
+/* containerCommands.ts - RUKUS Robotic Extensions
+ * Robot container commands: create, bind, snapshot from a robot or a backup.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - Snapshot From Robot saves a listed file only under a plain name inside the snapshot
+ * Known issues: none
+ */
 /**
  * Container commands: initialize cell / robot containers, snapshot from a backup folder
  * or a live robot, and the normalized working-vs-snapshot diff.
@@ -10,6 +16,7 @@ import { config, windowFolders, showRecoverableError } from './util';
 import { snapshotStatus, snapshotRefFor } from './containerCompare';
 import { parseControllerInfo } from './live/parsers';
 import { globToRegExp } from './live/ftp';
+import { pathUnder } from './live/remoteNames';
 import { folderDate } from '@core/backupFolders';
 import { gated } from './experimental';
 import { markerBoundRobot, profileNamed } from './robotBinding';
@@ -94,7 +101,7 @@ export function registerContainerCommands(ctx: vscode.ExtensionContext, s: Servi
         { label: 'Done', description: 'Finish cell setup', value: false },
         { label: 'Add controller…', description: 'Define a robot controller connection', value: true },
       ], { placeHolder: controllers.length ? `Added ${controllers.length} controller(s) — add more?` : 'Add robot controller connections to cell.json?' });
-      if (!addCtrl || !addCtrl.value) { addMore = false; break; }
+      if (!addCtrl?.value) { addMore = false; break; }
 
       const ctrlName = await vscode.window.showInputBox({
         prompt: 'Controller name (robot.json references this name)',
@@ -271,7 +278,7 @@ export function registerContainerCommands(ctx: vscode.ExtensionContext, s: Servi
             label: `${c.latest ? '$(star-full) ' : ''}${path.basename(c.dir)}`,
             description: [c.latest ? 'Latest' : '', c.date ?? ''].filter(Boolean).join(' · '),
             detail: c.dir,
-            dir: c.dir as string | undefined,
+            dir: c.dir,
           })),
           { label: BROWSE, description: 'pick another folder', detail: undefined as string | undefined, dir: undefined as string | undefined },
         ],
@@ -398,14 +405,16 @@ export function registerContainerCommands(ctx: vscode.ExtensionContext, s: Servi
         async (signal, item) => {
           await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Snapshotting ${marker.name} from ${profile.name}`, cancellable: true }, async (progress, token) => {
             const writes: Thenable<void>[] = [];
-            await live.readBinaryMany(profile, files.map(f => f.name), profile.device, (fname, result, i) => {
+            await live.readBinaryMany(profile, files, profile.device, (fname, result, i) => {
               item.report(`${fname} (${i + 1}/${files.length})`, (i + 1) / files.length);
               progress.report({ message: `${fname} (${i + 1}/${files.length})`, increment: 100 / files.length });
+              const target = pathUnder(tmpDir, fname.toLowerCase());
+              if (!target) { failed++; live.log(profile.name, `snapshot: ${JSON.stringify(fname)} is not a controller file name; not saved`); return; }
               if ('data' in result) {
                 ok++;
-                writes.push(vscode.workspace.fs.writeFile(vscode.Uri.file(path.join(tmpDir, fname.toLowerCase())), result.data).then(undefined, e => { ok--; failed++; live.log(profile.name, `snapshot: could not save ${fname}: ${e instanceof Error ? e.message : String(e)}`); }));
+                writes.push(vscode.workspace.fs.writeFile(vscode.Uri.file(target), result.data).then(undefined, e => { ok--; failed++; live.log(profile.name, `snapshot: could not save ${fname}: ${e instanceof Error ? e.message : String(e)}`); }));
               } else { failed++; live.log(profile.name, `snapshot: ${fname} failed: ${result.error}`); }
-            }, () => token.isCancellationRequested || signal.aborted);
+            }, { isCancelled: () => token.isCancellationRequested || signal.aborted });
             await Promise.all(writes);
           });
           return true;

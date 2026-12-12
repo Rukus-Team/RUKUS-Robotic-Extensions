@@ -18,7 +18,7 @@ export interface OptionDoc {
 
 export interface OptionInfo { brand: string; code: string; name: string; title: string; short: string; full: string[]; known: boolean }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /**
  * The explanation for one option. `codeNote` says what the code alone tells (FANUC: R / J / H

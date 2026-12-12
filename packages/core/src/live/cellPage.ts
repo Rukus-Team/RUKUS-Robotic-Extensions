@@ -1,3 +1,10 @@
+/* cellPage.ts - RUKUS Robotic Extensions
+ * The Cell page webview.
+ * Created 2026-11-06 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - webview messages are parsed and bounded before use (D12)
+ *          2026-12-11 Samuel Martinez - only the page's own scripts carry the CSP nonce (D11)
+ * Known issues: none
+ */
 /**
  * The Cell page: one webview for the whole cell - its controllers, its robots, the settings that
  * make sync and writes possible, and the RUKUS link. It is the GUI counterpart to editing
@@ -16,7 +23,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Services } from '../services';
 import { config } from '../util';
-import { withCsp } from '../webviewStyle';
+import { withCsp, scriptTag } from '../webviewStyle';
+import { parseCellPageMessage } from '../webviewMessages';
 import {
   CELL_DIR, underPath, upsertCellController, removeCellController,
   ROBOT_DIR, ROBOT_JSON, type RobotMarker,
@@ -75,14 +83,17 @@ export function openCellPage(s: Services, arg?: string | vscode.Uri): void {
   });
   const post = () => { if (panel && panelRoot) void panel.webview.postMessage({ type: 'state', state: state(s, panelRoot) }); };
   panel.onDidDispose(() => { panel = undefined; panelRoot = undefined; });
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  panel.webview.onDidReceiveMessage(async (raw: unknown) => {
     const rootNow = panelRoot;
     if (!rootNow) return;
-    switch (m?.type) {
+    // only the toggles the page shows can be changed from it
+    const m = parseCellPageMessage(raw, state(s, rootNow).toggles.map(t => t.key));
+    if (!m) return; // not a message this page sends: dropped
+    switch (m.type) {
       case 'ready': post(); break;
       case 'refresh': post(); break;
       case 'setting':
-        await vscode.workspace.getConfiguration('robotCode').update(m.key, !!m.value, m.scope === 'machine' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace);
+        await vscode.workspace.getConfiguration('robotCode').update(m.key, m.value, m.scope === 'machine' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace);
         post();
         break;
       case 'initCell': await vscode.commands.executeCommand('robotCode.containers.initCell'); post(); break;
@@ -102,7 +113,7 @@ export function openCellPage(s: Services, arg?: string | vscode.Uri): void {
       case 'unlink': await s.rukus?.unlinkCell(rootNow); post(); break;
     }
   });
-  panel.webview.html = withCsp(html(), panel.webview.cspSource);
+  panel.webview.html = withCsp(html, panel.webview.cspSource);
 }
 
 function resolveCellRoot(s: Services, arg?: string | vscode.Uri): string | undefined {
@@ -189,7 +200,7 @@ async function editRobot(s: Services, cellRoot: string, robotRoot: string): Prom
   if (name === undefined) return;
   const names = Object.keys(cell?.controllers ?? {});
   const controllerPick = await vscode.window.showQuickPick(
-    [{ label: 'None', description: 'no controller binding', value: undefined as string | undefined }, ...names.map(n => ({ label: n, value: n as string | undefined }))],
+    [{ label: 'None', description: 'no controller binding', value: undefined as string | undefined }, ...names.map(n => ({ label: n, value: n }))],
     { placeHolder: 'Controller this robot belongs to' });
   if (controllerPick === undefined) return;
   const brandPick = await vscode.window.showQuickPick(
@@ -230,9 +241,9 @@ async function removeRobot(s: Services, cellRoot: string, robotRoot: string): Pr
 async function editController(s: Services, cellRoot: string): Promise<void> {
   const cell = s.containers.cells.find(c => same(c.root, cellRoot));
   const name = await vscode.window.showInputBox({ prompt: 'Controller name', value: '' });
-  if (name === undefined || !name.trim()) return;
+  if (!name?.trim()) return;
   const host = await vscode.window.showInputBox({ prompt: 'Controller IP address or hostname', value: cell?.controllers[name.trim()]?.host ?? '' });
-  if (host === undefined || !host.trim()) return;
+  if (!host?.trim()) return;
   const device = await vscode.window.showInputBox({ prompt: 'Device on the controller', value: cell?.controllers[name.trim()]?.device ?? 'MD:' });
   if (device === undefined) return;
   const protocol = await vscode.window.showQuickPick(
@@ -261,7 +272,7 @@ async function linkCell(s: Services, cellRoot: string): Promise<void> {
 
 // ── HTML: a static shell; `state` messages redraw it ────────────────────────
 
-function html(): string {
+function html(nonce: string): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <style>
@@ -287,7 +298,7 @@ function html(): string {
   code { background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 2px; }
 </style></head><body>
 <div id="app"></div>
-<script>
+${scriptTag(nonce)}
   const vscode = acquireVsCodeApi();
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let state = null;

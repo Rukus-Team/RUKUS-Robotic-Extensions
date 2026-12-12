@@ -29,7 +29,7 @@ export type FlowEdgeKind = 'next' | 'jump' | 'true' | 'false' | 'case' | 'timeou
  * R[1]=1 → there" without having to find the other arrow.
  */
 export interface FlowEdge { from: number; to: number; kind: FlowEdgeKind; label?: string; back: boolean }
-export interface FlowGraph { nodes: FlowNode[]; edges: FlowEdge[]; unresolved: Array<{ label: number; from: number }> }
+export interface FlowGraph { nodes: FlowNode[]; edges: FlowEdge[]; unresolved: { label: number; from: number }[] }
 
 const RE_IF_JMP = /^IF\s+(.+?),\s*JMP\s+LBL\[(\d+)\]/;
 const RE_IF_CALL = /^IF\s+(.+?),\s*CALL\s+([A-Za-z0-9_]+)/;
@@ -57,10 +57,10 @@ export function buildFlow(prog: TpProgram): FlowGraph {
   // ---- pass 1: cut into blocks ----
   let cur: FlowNode | undefined;
   let pendingComment: string | undefined;
-  const pendingJumps: Array<{ from: number; label: number; kind: FlowEdgeKind; text?: string }> = [];
-  const fallthrough: Array<{ from: number; kind: FlowEdgeKind; text?: string }> = []; // edges to "whatever block comes next"
-  const ifThenStack: Array<{ ifNode: number; cond: string; thenEnd?: number; elseStart?: boolean; falseTargets: Array<{ from: number; kind: FlowEdgeKind; text?: string }> }> = [];
-  const forStack: Array<{ forNode: number }> = [];
+  const pendingJumps: { from: number; label: number; kind: FlowEdgeKind; text?: string }[] = [];
+  const fallthrough: { from: number; kind: FlowEdgeKind; text?: string }[] = []; // edges to "whatever block comes next"
+  const ifThenStack: { ifNode: number; cond: string; thenEnd?: number; elseStart?: boolean; falseTargets: { from: number; kind: FlowEdgeKind; text?: string }[] }[] = [];
+  const forStack: { forNode: number }[] = [];
 
   /**
    * ELSE / ENDIF lines waiting for the block they belong to.

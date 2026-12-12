@@ -3,7 +3,7 @@
  * names alphabetical and each once, TP programs always as their readable .LS (Sam 2026-11-20), long lists split under
  * the line limit, names with a space quoted. Wired in by test/run.ts: `run(check)`.
  */
-import { buildScript, commandLines, ftpName, MOST_LINE, readable } from '@core/ftpScript';
+import { buildScript, commandLines, ftpName, MOST_LINE, readable, ftpCommandFor } from '@core/ftpScript';
 
 export function run(check: (cond: unknown, msg: string) => void): void {
   const files = [
@@ -33,4 +33,10 @@ export function run(check: (cond: unknown, msg: string) => void): void {
   check(lines.join(' ').split(' ').filter(w => w !== 'mput').length === 40, 'ftp script: no name lost in the split');
   check(ftpName('MY PROG.LS') === '"MY PROG.LS"' && ftpName('A.LS') === 'A.LS', 'ftp script: a name with a space is quoted');
   check(buildScript('mput', []).commands === 0, 'ftp script: nothing picked, no command');
+
+  // Open In Terminal With FTP (Sam 2026-12-08): what to type to reach the robot
+  check(ftpCommandFor('192.168.1.12')?.typed === 'ftp 192.168.1.12' && ftpCommandFor('192.168.1.12', 21)?.typed === 'ftp 192.168.1.12', 'open terminal: ftp host');
+  const own = ftpCommandFor('127.0.0.1', 2121);
+  check(own?.typed === undefined && own?.said === 'ftp, then open 127.0.0.1 2121', 'open terminal: a port of its own is two steps, said, not typed');
+  check(ftpCommandFor(undefined) === undefined && ftpCommandFor('  ') === undefined && ftpCommandFor('a b') === undefined, 'open terminal: no host, no command');
 }

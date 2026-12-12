@@ -234,7 +234,7 @@ export function registerRapidProviders(ctx: vscode.ExtensionContext, _s: Service
     if (!ed || ed.document.languageId !== 'abb-rapid') return;
     const { step, useTabs } = rapidIndentFor(ed.document);
     applied.set(ed.document.uri.toString(), { tabSize: step, insertSpaces: !useTabs });
-    if (ed.options.tabSize !== step || ed.options.insertSpaces !== !useTabs) ed.options = { ...ed.options, tabSize: step, insertSpaces: !useTabs, indentSize: step } as vscode.TextEditorOptions;
+    if (ed.options.tabSize !== step || ed.options.insertSpaces !== !useTabs) ed.options = { ...ed.options, tabSize: step, insertSpaces: !useTabs, indentSize: step };
   };
   ctx.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor(tune),

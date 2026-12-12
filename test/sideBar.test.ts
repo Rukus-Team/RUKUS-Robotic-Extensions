@@ -1,3 +1,9 @@
+/* sideBar.test.ts - RUKUS Robotic Extensions
+ * The side bar's RUKUS parts: locating Studio, workspaces, clusters, addresses, backup folders.
+ * Created 2026-11-07 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - RUKUS address options (;ftp=, ;rws2) and the filtered / archive folders
+ * Known issues: none
+ */
 /**
  * VSC button test 2026-11-07, batch C (the side bar):
  *   1   RUKUS is found (its workspace, its exe; under its working name "RUKUS Studio" too) and its clusters read like RUKUS Classic's
@@ -28,7 +34,7 @@ const WORKSPACE = JSON.stringify({
     { id: '775a8629b2ef', name: 'OmniVC', brandTag: 'abb', address: '127.0.0.1:80', container: 'Cell 1', model: 'IRB 1100-4/0.475', software: 'RobotWare 8.2.1+1023' },
     { id: 'bc0de4f1f39d', name: 'R1', brandTag: 'fanuc', address: '127.0.0.9:3080', container: 'Cell 1', software: 'V9.40P/31' },
     { id: 'e2b0ddc4298b', name: 'ROBOT', brandTag: 'FANUC', address: '127.0.0.9', container: 'Cell 1', notes: 'virtual controller', writeLocked: true },
-    { id: 'aa', name: 'L2R1', brandTag: 'fanuc', address: '10.0.0.5', container: 'Plant A/Line 2' },
+    { id: 'aa', name: 'L2R1', brandTag: 'fanuc', address: '10.0.0.5;ftp=2121', container: 'Plant A/Line 2' },
     { id: 'aa', name: 'DUPLICATE', brandTag: 'fanuc', container: 'Cell 1' },
     { name: 'NO ID' },
   ],
@@ -97,6 +103,14 @@ export function runDetection(check: Check): void {
   check(ws.robots.length === 5, `robots without id or name and duplicate ids are dropped (${ws.robots.map(r => r.name).join(', ')})`);
   check(ws.robots.find(r => r.name === 'ROBOT')?.brand === 'fanuc', 'the brand tag is read lower-case');
   check(JSON.stringify(splitAddress('127.0.0.9:3080')) === '{"host":"127.0.0.9","port":3080}' && splitAddress('10.0.0.5').port === undefined && splitAddress('[::1]:80').host === '::1', 'addresses split into host and port');
+  // RUKUS's address options (RobotAddress, D-128): the web port after the host, the FTP port in ;ftp=, ;rws2 / ;rws1
+  const withFtp = splitAddress('10.0.0.5:8080;ftp=2121');
+  check(withFtp.host === '10.0.0.5' && withFtp.port === 8080 && withFtp.ftpPort === 2121, `;ftp= is the FTP port, the web port stays: ${JSON.stringify(withFtp)}`);
+  const ftpOnly = splitAddress('127.0.0.1;ftp=9');
+  check(ftpOnly.host === '127.0.0.1' && ftpOnly.port === undefined && ftpOnly.ftpPort === 9, `an FTP port without a web port: ${JSON.stringify(ftpOnly)}`);
+  check(splitAddress('127.0.0.1:5466;rws2').rws === 2 && splitAddress('127.0.0.1:5466;rws2').port === 5466 && splitAddress('10.0.0.9;RWS1').rws === 1 && splitAddress('10.0.0.9').rws === undefined, ';rws2 / ;rws1 say the ABB protocol');
+  check(splitAddress('[::1]:80;ftp=2121').host === '::1' && splitAddress('[::1]:80;ftp=2121').ftpPort === 2121 && splitAddress('http://10.0.0.5:8080/').port === 8080, 'IPv6 with options, a scheme and a trailing slash');
+  check(splitAddress(';ftp=21').host === '' && splitAddress('10.0.0.5:99999').port === undefined && splitAddress('10.0.0.5;ftp=0').ftpPort === undefined && splitAddress('10.0.0.5;ftp = 2121').ftpPort === 2121, 'no host is no address; a port out of range is no port');
 
   const { clusters, folders } = studioClusters(ws);
   check(JSON.stringify(clusters.map(c => c.name)) === JSON.stringify(['Cell 1', 'Plant A/Line 2', 'Workspace']),
@@ -108,6 +122,8 @@ export function runDetection(check: Check): void {
   check(Object.keys(ctl).join(',') === 'R1,ROBOT', `the cell's controllers are the FANUC robots (${Object.keys(ctl).join(',')})`);
   check(ctl.R1.host === '127.0.0.9' && ctl.R1.httpPort === 3080 && ctl.ROBOT.httpPort === undefined, 'a FANUC address with a port keeps it as the web server port');
   check(!ctl.R1.useFtp, 'no FTP login from Studio (it keeps logins in the OS store)');
+  const line2 = clusterControllers(clusters.find(c => c.name === 'Plant A/Line 2')!);
+  check(line2.L2R1?.host === '10.0.0.5' && line2.L2R1.ftpPort === 2121 && line2.L2R1.httpPort === undefined && ctl.R1.ftpPort === undefined, `a RUKUS address's ;ftp= reaches the controller's FTP port: ${JSON.stringify(line2.L2R1)}`);
   const abb = clusterAbbRobots(cell1);
   check(abb.length === 1 && abb[0].abb?.family === 'omnicore' && abb[0].abb?.port === 80, 'RobotWare 8 is an OmniCore, its port kept');
   const top = clusters.find(c => c.name === 'Workspace')!;
@@ -122,7 +138,7 @@ export function runFolderFilter(check: Check): void {
   const robot = path.win32.join(root, 'Cell 1', 'R1');
   check(isNonBackupFolder(path.win32.join(robot, 'replaced', '2026-11-07_07-45-00'), f), 'Studio\'s replaced\\<time> is no backup');
   check(isNonBackupFolder(path.win32.join(robot, 'snapshots', 'before teach'), f), 'Studio\'s snapshots\\ is no backup');
-  for (const n of ['alarms', 'checks', 'dcs-out', 'reports']) check(isNonBackupFolder(path.win32.join(robot, n), f), `Studio's ${n}\\ is no backup`);
+  for (const n of ['alarms', 'checks', 'dcs-out', 'reports', 'filtered', 'archive', '3d-values']) check(isNonBackupFolder(path.win32.join(robot, n), f), `Studio's ${n}\\ is no backup`);
   check(!isNonBackupFolder(path.win32.join(robot, '2026-10-18_20-13'), f), 'a dated backup is a backup');
   check(!isNonBackupFolder(robot, f), 'the robot folder itself is listed');
   check(!isNonBackupFolder(path.win32.join(root, 'Cell 1', 'replaced'), mem({})), 'outside a Studio workspace a folder called replaced is the user\'s own');

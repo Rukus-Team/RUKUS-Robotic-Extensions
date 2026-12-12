@@ -66,7 +66,7 @@ metadata now; conventions, header templates, and other workspace-wide settings l
 | `name` | no | Cell label shown in views. |
 | `brand` | no | `fanuc`, `abb` or `mixed`: the cell's brand, aggregated from its robots at initialization. Absent = detect. |
 | `rukus` | no | `{ cluster, clustersFolder?, syncedUtc? }`: the RUKUS cluster this cell is linked to. Only the linked cluster is listed. |
-| `controllers` | no | Map of controller names to connection details. Each key is a controller name that `robot.json` can reference. Connection fields: `host` (required), `httpPort` (default 80), `ftpPort` (default 21), `ftpUser` (default ""), `device` (default "MD:"), `useFtp` (default false - the preference for single reads and the connection probe; bulk file transfers use `robotCode.transfers.preferFtp`, default true), `autoConnect` (default false), `autoRefresh` (default false), `pollIntervalMs` (default 5000). Passwords are never stored here — they stay in VS Code SecretStorage. |
+| `controllers` | no | Map of controller names to connection details. Each key is a controller name that `robot.json` can reference. Connection fields: `host` (required), `httpPort` (default 80), `ftpPort` (default 21), `ftpUser` (default ""), `device` (default "MD:"), `useFtp` (default false - the preference for single reads and the connection probe; bulk file transfers use `robotCode.transfers.preferFtp`, default true), `autoConnect` (default false), `autoRefresh` (default false), `pollIntervalMs` (default 5000, at least 2000). Passwords are never stored here — they stay in VS Code SecretStorage. |
 
 **Cell containers are optional.** Robot containers work standalone anywhere — the scan
 discovers them regardless. A cell container simply adds a name and a future-proof home for

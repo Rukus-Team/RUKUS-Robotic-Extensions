@@ -1,3 +1,9 @@
+/* ftp.ts - RUKUS Robotic Extensions
+ * Small passive-mode FTP client for FANUC controllers: login, CWD, LIST/NLST, RETR, STOR, DELE.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - a transfer ends on the 226 and a short drain (or at the SIZE), not when the controller closes the data connection (RUKUS D-180); command lines with CR/LF/NUL are refused; LIST takes a pattern; mget takes the listing's sizes
+ * Known issues: none
+ */
 /**
  * Small passive-mode FTP client — enough for FANUC controllers: login, CWD to a
  * device (e.g. "MD:"), NLST/LIST, RETR, STOR. No external dependency.
@@ -35,12 +41,69 @@ export function transferTimeout(baseMs: number, size: number): number {
   return Math.min(DATA_CAP_MS, Math.max(baseMs, DATA_FLOOR_MS) + Math.ceil(size / 1024) * PER_KIB_MS);
 }
 
-interface Reply { code: number; text: string }
+export interface Reply { code: number; text: string }
+
+/** Throws for a command line with a CR, LF or NUL in it: that would end the line and start another command. */
+export function checkCommandLine(line: string): void {
+  if (/[\r\n\0]/.test(line)) throw new Error(`FTP command refused: it contains a line break or NUL (${JSON.stringify(line.split(' ')[0])})`);
+}
+
+/** After the server says a transfer is complete: how long the data connection may stay quiet before what came is all of it. */
+export const DRAIN_MS = 300;
+
+/**
+ * A data connection's bytes, until the transfer is over (as RUKUS D-180 and Classic's
+ * FanucQuickListing). It is over when the server ends the data connection, when the expected
+ * length has arrived, or once the control connection has said 226/250 and the data side has
+ * then been quiet for DRAIN_MS (bytes still in flight are taken). Waiting for the server to
+ * close was the bug: a FANUC controller says 226 at once and keeps the data connection open
+ * for about a minute, so every listing and read ran into the 30 s data timeout.
+ * Rejects only when the data connection fails.
+ */
+export function collectTransfer(data: net.Socket, complete: Promise<Reply>, expected?: number, drainMs = DRAIN_MS): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let got = 0, said = false, over = false;
+    let quiet: NodeJS.Timeout | undefined;
+    const finish = (e?: Error) => {
+      if (over) return;
+      over = true; clearTimeout(quiet);
+      if (e) reject(e); else resolve(Buffer.concat(chunks));
+    };
+    // with a known length there is a target to wait for, so a slow last chunk is given longer
+    const quietMs = expected === undefined ? drainMs : Math.max(drainMs, 10 * drainMs);
+    const drain = () => { clearTimeout(quiet); quiet = setTimeout(() => finish(), quietMs); };
+    data.on('data', (c: Buffer) => {
+      chunks.push(c); got += c.length;
+      if (expected !== undefined && got >= expected) finish(); else if (said) drain();
+    });
+    data.on('end', () => finish());
+    data.on('close', () => finish());
+    data.on('error', e => finish(e));
+    complete.then(r => { said = true; if (r.code >= 400) finish(); else drain(); }, () => finish());
+  });
+}
+
+/**
+ * The outcome of one transfer from what the data side gave and what the server said. A read
+ * whose length was known is complete only with every byte: a FANUC that is cut off (or cuts us
+ * off) can still say 226, and half a program taken as the whole of it is the worst outcome.
+ */
+export function transferResult(verb: string, got: Buffer | Error, fin: Reply, expected?: number): Buffer {
+  if (got instanceof Error) throw new Error(`FTP ${verb} failed: ${got.message} (${fin.code} ${fin.text})`);
+  const whole = expected !== undefined && got.length >= expected;
+  // A server may answer 426 to the close of a data connection whose bytes had all arrived.
+  if (fin.code >= 400 && !whole) throw new Error(`FTP ${verb} failed: ${fin.code} ${fin.text}`);
+  if (expected !== undefined && !whole) throw new Error(`FTP ${verb} incomplete: ${got.length} of ${expected} bytes arrived (${fin.code} ${fin.text})`);
+  return got;
+}
 
 class FtpControl {
+  //#region Fields
+
   private sock!: net.Socket;
   private buffer = '';
-  private waiters: Array<{ resolve: (r: Reply) => void; reject: (e: Error) => void }> = [];
+  private waiters: { resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
   /**
    * Replies that arrived before anyone asked for them. A server sends `226 Transfer
    * complete` when the data connection closes, which can be before or after the client
@@ -49,10 +112,23 @@ class FtpControl {
    */
   private unclaimed: Reply[] = [];
   private closed: Error | undefined;
+
+  //#endregion
+
+  //#region Constructor
+
   constructor(private opts: FtpOptions) {}
+
+  //#endregion
+
+  //#region Properties
 
   /** the error that ended this session, once one has */
   get dead(): Error | undefined { return this.closed; }
+
+  //#endregion
+
+  //#region Methods
 
   connect(): Promise<Reply> {
     return new Promise((resolve, reject) => {
@@ -114,7 +190,12 @@ class FtpControl {
     return new Promise((resolve, reject) => { this.waiters.push({ resolve, reject }); this.arm(timeoutMs); });
   }
 
+  /**
+   * One command line. A CR, LF or NUL inside it would end the line early and start another
+   * command (a fanuc:// link with `%0D%0ADELE x` in it), so such a line is refused, never sent.
+   */
   cmd(line: string): Promise<Reply> {
+    try { checkCommandLine(line); } catch (e) { return Promise.reject(e instanceof Error ? e : new Error(String(e))); }
     if (this.closed) return Promise.reject(this.closed);
     const p = this.reply();
     this.sock.write(line + '\r\n', 'latin1');
@@ -128,13 +209,26 @@ class FtpControl {
   }
 
   close() { try { this.sock.destroy(); } catch { /* ignore */ } }
+
+  //#endregion
 }
 
 export class FtpClient {
+  //#region Fields
+
   private ctl: FtpControl;
   /** how long the login + CWD took, for the transfer log */
   loginMs = 0;
+
+  //#endregion
+
+  //#region Constructor
+
   constructor(private opts: FtpOptions) { this.ctl = new FtpControl(opts); }
+
+  //#endregion
+
+  //#region Methods
 
   async connect(): Promise<void> {
     const started = Date.now();
@@ -148,6 +242,7 @@ export class FtpClient {
   }
 
   async cwd(device: string): Promise<void> {
+    if (!/^[A-Za-z0-9]{1,8}:?$/.test(device)) throw new Error(`FTP CWD refused: "${JSON.stringify(device).slice(1, -1)}" is not a device name`);
     // FANUC accepts "CWD MD:" ; also try without the colon
     const r = await this.ctl.cmd(`CWD ${device}`);
     if (r.code >= 400) await this.ctl.expect(`CWD ${device.replace(/:$/, '')}`, c => c < 400);
@@ -177,28 +272,25 @@ export class FtpClient {
    * is what made a second transfer on the same session fail, and why every file used to
    * get a session of its own.
    */
-  private async transfer(command: string, timeoutMs?: number): Promise<Buffer> {
-    const data = await this.pasv(timeoutMs);
-    const chunks: Buffer[] = [];
-    const done = new Promise<void>((resolve, reject) => { data.on('data', c => chunks.push(c)); data.on('end', resolve); data.on('close', resolve); data.on('error', reject); });
+  private async transfer(command: string, timeoutMs?: number, expected?: number): Promise<Buffer> {
+    checkCommandLine(command);   // before PASV, so a refused line sends nothing at all
+    const wait = timeoutMs ?? Math.max(this.opts.timeoutMs ?? 10000, DATA_FLOOR_MS);
+    const data = await this.pasv(wait);
     const verb = command.split(' ')[0];
     const start = await this.ctl.cmd(command);
     if (start.code >= 400) { data.destroy(); throw new Error(`FTP ${verb} failed: ${start.code} ${start.text}`); }
-    let dataError: Error | undefined;
-    try { await done; } catch (e: any) { dataError = e instanceof Error ? e : new Error(String(e)); }
-    // 125/150 opened the data connection; the transfer's own result follows once it closes.
-    // A server that answered 226 straight away (empty file) has nothing more to say.
-    // The completion line is consumed EVEN WHEN the data side failed: the server still
-    // sends its 426 (or 226) for that transfer, and leaving it in the stream would answer
-    // the next PASV, whose 227 would then answer the next RETR, and so on down the backup.
-    if (start.code < 200) {
-      const fin = await this.ctl.reply(timeoutMs);
-      if (dataError) throw new Error(`FTP ${verb} failed: ${dataError.message} (${fin.code} ${fin.text})`);
-      if (fin.code >= 400) throw new Error(`FTP ${verb} failed: ${fin.code} ${fin.text}`);
-    } else if (dataError) {
-      throw new Error(`FTP ${verb} failed: ${dataError.message}`);
-    }
-    return Buffer.concat(chunks);
+    // 125/150 opened the data connection; the transfer's own result follows on the control
+    // connection. A server that answered 226 straight away (empty file) has nothing more to say.
+    // The completion line is consumed EVEN WHEN the data side failed: the server still sends
+    // its 426 (or 226) for that transfer, and leaving it in the stream would answer the next
+    // PASV, whose 227 would then answer the next RETR, and so on down the backup.
+    const complete = start.code < 200 ? this.ctl.reply(wait) : Promise.resolve(start);
+    complete.catch(() => { /* heard below, after the data side is settled */ });
+    const got = await collectTransfer(data, complete, expected).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+    // Ours to close: a FANUC controller leaves the data connection open after its 226.
+    data.destroy();
+    const fin = await complete;
+    return transferResult(verb, got, fin, expected);
   }
 
   /** `SIZE NAME` (RFC 3659); undefined when the controller does not support it. */
@@ -226,13 +318,20 @@ export class FtpClient {
   /** Keep an idle session alive across a modal or a slow step. */
   async noop(): Promise<void> { await this.ctl.cmd('NOOP'); }
 
-  async list(): Promise<RemoteFile[]> {
-    let text = '';
-    try { text = (await this.transfer('LIST')).toString('latin1'); } catch { text = ''; }
-    let files = parseFtpListing(text);
+  /**
+   * `LIST`, or `LIST *.TP` for what a pattern names. A FANUC lists a whole folder with size 0
+   * for every program, and the real sizes and dates only for a pattern, so whoever needs a
+   * program's size asks for its pattern. A server that answers LIST with nothing (or refuses
+   * it) may still answer NLST with names; a session that died is not asked again.
+   */
+  async list(pattern?: string): Promise<RemoteFile[]> {
+    if (pattern !== undefined && !SAFE_LIST_PATTERN.test(pattern)) throw new Error(`FTP LIST refused: "${pattern}" is not a file pattern`);
+    const command = pattern ? `LIST ${pattern}` : 'LIST';
+    let files: RemoteFile[] = [];
+    try { files = parseFtpListing((await this.transfer(command)).toString('latin1')); }
+    catch (e) { if (this.ctl.dead) throw e; }
     if (files.length === 0) {
-      // A server that answers LIST with nothing may still answer NLST with names.
-      const names = (await this.transfer('NLST')).toString('latin1');
+      const names = (await this.transfer(pattern ? `NLST ${pattern}` : 'NLST')).toString('latin1');
       const out = new Map<string, RemoteFile>();
       for (const n of names.split(/\r?\n/)) { const t = n.trim(); if (t) out.set(t.toUpperCase(), { name: t, isDir: false }); }
       files = [...out.values()];
@@ -245,15 +344,20 @@ export class FtpClient {
    * socket used the 30 s floor for every read, so a large `.va` over a slow link was cut off
    * while a write of the same file was not.
    */
-  async retrieve(name: string, sizeHint?: number): Promise<Buffer> {
-    return this.transfer(`RETR ${name}`, transferTimeout(this.opts.timeoutMs ?? 10000, sizeHint ?? 0));
+  async retrieve(name: string, sizeHint?: number, exact?: number): Promise<Buffer> {
+    // 0 is what a FANUC folder listing says for every program: not a length
+    const expected = exact !== undefined && exact > 0 ? exact : undefined;
+    return this.transfer(`RETR ${name}`, transferTimeout(this.opts.timeoutMs ?? 10000, sizeHint ?? exact ?? 0), expected);
   }
 
-  /** `SIZE` then `RETR`, so a read is scaled even when the caller has no listing. */
+  /**
+   * `SIZE` then `RETR`: the wait is scaled by the size, and the read is complete only with
+   * that many bytes. Without SIZE it ends on the 226 and a short drain.
+   */
   async retrieveSized(name: string): Promise<Buffer> {
     let size: number | undefined;
-    try { size = await this.size(name); } catch { /* SIZE unsupported: use the floor */ }
-    return this.retrieve(name, size);
+    try { size = await this.size(name); } catch (e) { if (this.ctl.dead) throw e; /* SIZE unsupported: the 226 ends the read */ }
+    return this.retrieve(name, size, size);
   }
 
   /**
@@ -292,10 +396,13 @@ export class FtpClient {
     names: string[],
     onFile: (name: string, result: { data: Buffer } | { error: string }, index: number) => void,
     isCancelled: () => boolean = () => false,
+    sizes?: ReadonlyMap<string, number>,
   ): Promise<void> {
     for (let i = 0; i < names.length; i++) {
       if (isCancelled()) return;
-      try { onFile(names[i], { data: await this.retrieveSized(names[i]) }, i); }
+      // a size the listing already gave scales the wait without a SIZE round trip per file
+      const listed = sizes?.get(names[i].toUpperCase());
+      try { onFile(names[i], { data: listed !== undefined && listed > 0 ? await this.retrieve(names[i], listed) : await this.retrieveSized(names[i]) }, i); }
       catch (e: any) {
         const error = e?.message ?? String(e);
         onFile(names[i], { error }, i);
@@ -305,7 +412,12 @@ export class FtpClient {
   }
 
   async quit(): Promise<void> { try { await this.ctl.cmd('QUIT'); } catch { /* ignore */ } this.ctl.close(); }
+
+  //#endregion
 }
+
+/** what `LIST <pattern>` may carry: a FANUC file pattern (`*.TP`, `MAIN.*`), nothing that could end the line */
+const SAFE_LIST_PATTERN = /^[A-Za-z0-9_$*?.-]{1,40}$/;
 
 /** One-shot helpers */
 export async function ftpGetText(opts: FtpOptions, device: string, file: string): Promise<string> {

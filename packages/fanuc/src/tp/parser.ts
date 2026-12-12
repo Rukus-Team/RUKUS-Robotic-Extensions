@@ -340,7 +340,7 @@ export function parseTp(text: string): TpProgram {
     else if (cont) { bodyCol = cont[0].length; }
     else { bodyCol = 0; }
 
-    let body = raw.slice(bodyCol);
+    const body = raw.slice(bodyCol);
     const bodyTrimmedEnd = body.replace(/\s*;\s*$/, '');
     const bodyLeading = body.length - body.trimStart().length;
     const bodyText = bodyTrimmedEnd.trim();
@@ -435,7 +435,7 @@ export function parseTp(text: string): TpProgram {
     }
     // Text inside a reference's brackets is comment/name, never code: `RUN`/`CALL` or
     // `LBL[...]` inside `DO[1:RUN INTRPT ACK]` must not be read as a call or a jump.
-    const bracketRegions: Array<[number, number]> = [];
+    const bracketRegions: [number, number][] = [];
     const bracketRe = /\[[^\]]*\]/g;
     for (let bm = bracketRe.exec(body); bm; bm = bracketRe.exec(body)) bracketRegions.push([bm.index, bm.index + bm[0].length]);
     const inBracket = (idx: number) => bracketRegions.some(([a, b]) => idx >= a && idx < b);
@@ -574,9 +574,9 @@ export type PositionHintField = 'type' | 'userFrame' | 'userTool';
  * then the user frame (UFn) and the user tool (UTn) it is written against. Each is tagged with
  * its field so the drawing code can include only the parts the user asked for.
  */
-export function frameHintFields(g: { kind: TpPosGroup['kind']; uf?: number; ut?: number } | undefined): Array<{ field: PositionHintField; text: string }> {
+export function frameHintFields(g: { kind: TpPosGroup['kind']; uf?: number; ut?: number } | undefined): { field: PositionHintField; text: string }[] {
   if (!g) return [];
-  const out: Array<{ field: PositionHintField; text: string }> = [
+  const out: { field: PositionHintField; text: string }[] = [
     { field: 'type', text: g.kind === 'joint' ? 'JNT' : g.kind === 'cartesian' ? 'XYZ' : 'POS' },
   ];
   if (g.uf !== undefined) out.push({ field: 'userFrame', text: `UF${g.uf}` });

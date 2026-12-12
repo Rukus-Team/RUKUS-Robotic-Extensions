@@ -1,0 +1,30 @@
+F Number: F000000    
+VERSION : SpotTool+            
+$VERSION: V7.7034       1/12/2011
+DATE:     01-JAN-26 00:00 
+
+IO CONFIGURATION::
+
+DIN[   1]  SAMPLE INPUT 1
+DIN[   2]  SAMPLE INPUT 2
+DIN    1  -   8   RACK:  89   SLOT:   1   PORT:   1
+DIN[   9]  SAMPLE START
+DIN    9  -  16   RACK:  89   SLOT:   1   PORT:   9
+DIN[  17]  SAMPLE SELECT 1
+DIN[  18]  SAMPLE SELECT 2
+DIN   17  -  24   RACK:  89   SLOT:   1   PORT:  17
+DIN   25  -  32   RACK:   0   SLOT:   1   PORT:   1
+DOUT[   1]  SAMPLE OUTPUT 1
+DOUT    1  -   8   RACK:  89   SLOT:   1   PORT:   1
+DOUT[   9]  RACK EMPTY
+DOUT    9  -  16   RACK:  89   SLOT:   1   PORT:   9
+DOUT   17  -  24   RACK:  33   SLOT:   3   PORT: 881
+DOUT   25  -  25   RACK:  35   SLOT:   1   PORT:   1
+GIN[   1] SAMPLE SELECT BITS
+GIN    1   RACK:  89   SLOT:   1   PORT:  17   #NUM:   8
+GIN[   6] SAMPLE CODE BITS
+GIN    6   RACK:  89   SLOT:  11   PORT:  15   #NUM:   7
+GOUT[   1] SAMPLE VALVE BITS
+GOUT    1   RACK:   0   SLOT:   0   PORT:  17   #NUM:   2
+GOUT[   6] SAMPLE PILOT BITS
+GOUT    6   RACK:  33   SLOT:   3   PORT: 889   #NUM:   8

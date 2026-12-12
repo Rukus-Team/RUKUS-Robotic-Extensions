@@ -1,3 +1,9 @@
+/* liveDecorations.ts - RUKUS Robotic Extensions
+ * Live values read from the robot, shown inline in TP editors.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - typing redraws only the changed document, after 200 ms (D18)
+ * Known issues: none
+ */
 /**
  * Register / I/O values shown after each reference in TP editors, from the last time
  * the user read them off the robot. Rendered as `{value}` text decorations (not inlay hints)
@@ -10,6 +16,7 @@
  * robotCode.live.staleAfterSeconds is greyed out and the age is always in the hover.
  */
 import * as vscode from 'vscode';
+import { KeyedDebounce } from '@core/keyedDebounce';
 import type { FanucServices } from '../services';
 import { IO_KINDS } from './parser';
 import { config } from '@core/util';
@@ -29,10 +36,11 @@ export function registerLiveDecorations(ctx: vscode.ExtensionContext, s: FanucSe
   };
   ctx.subscriptions.push(...Object.values(types));
 
-  const apply = () => {
+  // `only`: redraw the editors showing that document (it changed); none: every visible editor
+  const apply = (only?: vscode.TextDocument) => {
     const live = s.live;
     const enabled = config<boolean>('live.inlayValues', true) && config<boolean>('tp.inlineHints', true) && !!live?.connected().length;
-    for (const ed of vscode.window.visibleTextEditors) {
+    for (const ed of vscode.window.visibleTextEditors.filter(e => !only || e.document === only)) {
       if (ed.document.languageId !== 'fanuc-tp') continue;
       const buckets: Record<keyof typeof types, vscode.DecorationOptions[]> = { on: [], off: [], num: [], str: [], sim: [], stale: [] };
       if (enabled) {
@@ -40,13 +48,13 @@ export function registerLiveDecorations(ctx: vscode.ExtensionContext, s: FanucSe
         const prog = s.tp.get(ed.document);
         for (const d of prog.dataRefs) {
           if (d.kind !== 'R' && d.kind !== 'SR' && !IO_KINDS.has(d.kind)) continue;
-          const v = live!.liveValue(d.kind, d.index);
+          const v = live.liveValue(d.kind, d.index);
           if (!v) continue;
           const pos = new vscode.Position(d.line, d.span.col + d.span.len);
           const text = v.text;
           const secs = Math.round(v.age / 1000);
           const bucket: keyof typeof types = v.age > staleMs ? 'stale'
-            : /\(SIM\)/.test(text) ? 'sim' : text === 'ON' ? 'on' : text === 'OFF' ? 'off' : d.kind === 'SR' ? 'str' : 'num';
+            : text.includes('(SIM)') ? 'sim' : text === 'ON' ? 'on' : text === 'OFF' ? 'off' : d.kind === 'SR' ? 'str' : 'num';
           buckets[bucket].push({
             range: new vscode.Range(pos, pos),
             renderOptions: { after: { contentText: `{${text}}` } },
@@ -54,15 +62,19 @@ export function registerLiveDecorations(ctx: vscode.ExtensionContext, s: FanucSe
           });
         }
       }
-      for (const k of Object.keys(types) as Array<keyof typeof types>) ed.setDecorations(types[k], buckets[k]);
+      for (const k of Object.keys(types) as (keyof typeof types)[]) ed.setDecorations(types[k], buckets[k]);
     }
   };
 
+  // typing redraws only the changed document, once it pauses (200 ms), not every visible editor per keystroke
+  const soon = new KeyedDebounce<vscode.TextDocument>(200, doc => apply(doc));
+
   // registerLive() runs before this, so s.live is already set
-  if (s.live) ctx.subscriptions.push(s.live.onDidChange(apply));
+  if (s.live) ctx.subscriptions.push(s.live.onDidChange(() => apply()));
   ctx.subscriptions.push(
-    vscode.window.onDidChangeVisibleTextEditors(apply),
-    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.languageId === 'fanuc-tp') apply(); }),
+    vscode.window.onDidChangeVisibleTextEditors(() => apply()),
+    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.languageId === 'fanuc-tp') soon.schedule(e.document); }),
+    { dispose: () => soon.dispose() },
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('robotCode.live')) apply(); }),
   );
   apply();

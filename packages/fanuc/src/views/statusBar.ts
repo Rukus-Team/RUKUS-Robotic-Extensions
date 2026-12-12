@@ -99,7 +99,7 @@ export function registerContextStatus(ctx: vscode.ExtensionContext, s: FanucServ
 
   const update = () => {
     const ed = vscode.window.activeTextEditor;
-    const robotFile = !!ed && /^fanuc-/.test(ed.document.languageId);
+    const robotFile = !!ed && ed.document.languageId.startsWith('fanuc-');
     const all = s.live?.list() ?? [];
     const live = s.live?.connected() ?? [];
     // The item follows the focused file's robot through its container marker, so it answers
@@ -173,7 +173,7 @@ export function registerContextStatus(ctx: vscode.ExtensionContext, s: FanucServ
           tips.unshift(`**${displayName}** — connected (${kind === 'virtual' ? 'virtual controller on this PC' : 'real controller'}, ${focused.profile.host}) · ${focused.profile.useFtp ? `FTP ${focused.profile.ftpPort}` : `HTTP ${focused.profile.httpPort}`} · device ${focused.profile.device}${ping}${live.length > 1 ? ` (and ${live.length - 1} more connected)` : ''}. Click to open the Controllers view.`);
           const pos = focused.snapshot?.position;
           const posAt = focused.snapshot?.fetchedAt.get('position');
-          if (pos && pos.frameNo !== undefined) tips.push(`Active UF/UT: UF ${pos.frameNo} / UT ${pos.toolNo ?? '?'} (CURPOS read ${posAt ? ago(posAt) : '?'})`);
+          if (pos?.frameNo !== undefined) tips.push(`Active UF/UT: UF ${pos.frameNo} / UT ${pos.toolNo ?? '?'} (CURPOS read ${posAt ? ago(posAt) : '?'})`);
           else tips.push('Active UF/UT: press Get on Position in the Controllers view');
           const ds = s.data.datasets.find(d => d.name.toUpperCase() === focused.profile.name.toUpperCase());
           if (ds?.activePayloadMass !== undefined) tips.push(`Active payload ${ds.activePayloadMass} kg (from the backup)`);

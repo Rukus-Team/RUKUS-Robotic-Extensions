@@ -212,7 +212,7 @@ export function dataHover(s: FanucServices, prog: TpProgram, ref: TpDataRef, uri
   const live = s.live?.liveValue(ref.kind, ref.index);
   if (live) {
     const secs = Math.round(live.age / 1000);
-    const dot = live.text === 'ON' ? '🟢' : live.text === 'OFF' ? '⚪' : /\(SIM\)/.test(live.text) ? '🟡' : '🟠';
+    const dot = live.text === 'ON' ? '🟢' : live.text === 'OFF' ? '⚪' : live.text.includes('(SIM)') ? '🟡' : '🟠';
     // "Read from", not "Live on": this is the last value fetched, not a running feed.
     lines.push('', `${dot} **Read from ${live.robot}:** \`${live.text}\` _(${secs < 60 ? `${secs} s` : `${Math.round(secs / 60)} min`} ago)_`);
   }
@@ -327,7 +327,7 @@ class TpHover implements vscode.HoverProvider {
     const lines = [`**${use.title}**`, '', '```', use.syntax, '```', '', use.description];
     if (use.notes?.length) lines.push('', ...use.notes.map(n => `- ${n}`));
     if (use.option) lines.push('', `Requires option **${use.option}**.`);
-    if (use.verified) lines.push('', `${/^Verified/.test(use.verified) ? '✓' : '◐'} ${use.verified}`);
+    if (use.verified) lines.push('', `${use.verified.startsWith('Verified') ? '✓' : '◐'} ${use.verified}`);
     if (line.motion && use === primary) lines.push('', this.describeMotion(prog, line.motion, doc.uri));
     // PAYLOAD[n]: what schedule n actually is on this controller, from symotn.va
     const pl = /^PAYLOAD\[(\d+)\]/.exec(line.body);
@@ -465,7 +465,7 @@ class TpSymbols implements vscode.DocumentSymbolProvider {
       // Labels partition the program into regions; calls/macros are children of their region.
       const regions: vscode.DocumentSymbol[] = [];
       const sortedLabels = [...prog.labels].sort((a, b) => a.line - b.line);
-      let regionStart = prog.sections.mn + 1;
+      const regionStart = prog.sections.mn + 1;
       const pre = new vscode.DocumentSymbol('(start)', '', vscode.SymbolKind.Key, lineRange(regionStart, sortedLabels[0] ? sortedLabels[0].line - 1 : mnEnd), lineRange(regionStart, regionStart));
       regions.push(pre);
       for (let i = 0; i < sortedLabels.length; i++) {
@@ -939,11 +939,11 @@ class TpRename implements vscode.RenameProvider {
     }
     if (t?.kind === 'data') {
       const comment = newName.trim();
-      if (/\]/.test(comment)) throw new Error('A comment cannot contain ].');
+      if (comment.includes(']')) throw new Error('A comment cannot contain ].');
       const key = `${t.ref.kind}:${t.ref.index}`;
       // This file, then every other TP program in the backup that touches the same item.
       // The index already knows which ones do, so only those files are opened.
-      const targets: Array<{ uri: vscode.Uri; prog: TpProgram }> = [{ uri: doc.uri, prog }];
+      const targets: { uri: vscode.Uri; prog: TpProgram }[] = [{ uri: doc.uri, prog }];
       for (const p of this.s.index.backupOf(doc.uri).programs) {
         if (p.kind !== 'tp' || p.uri.toString() === doc.uri.toString() || !p.dataAccess.has(key)) continue;
         try { const d = await vscode.workspace.openTextDocument(p.uri); targets.push({ uri: p.uri, prog: this.s.tp.get(d) }); } catch { /* unreadable, skip */ }

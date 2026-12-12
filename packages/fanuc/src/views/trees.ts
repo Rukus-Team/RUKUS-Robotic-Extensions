@@ -64,7 +64,7 @@ export function registerViews(ctx: vscode.ExtensionContext, s: FanucServices) {
     const tps = tpProgramsOnePerName(all);
     const raw = tps.reduce((n, p) => n + p.rawTokens, 0);
     desc.tp = `${tps.length}${raw ? ` · ⚠ ${raw} raw` : ''}`;
-    const pcs = all.filter(p => p.kind === 'karel' || (p.kind === 'binary' && /KAREL/.test(p.programType ?? '')));
+    const pcs = all.filter(p => p.kind === 'karel' || (p.kind === 'binary' && (p.programType ?? '').includes('KAREL')));
     // one per name PER ROBOT, the same dedupe the rows use - two backups each carrying MOV_HOME.pc are two rows
     desc.pc = `${new Set(pcs.map(p => `${p.group}|${p.name}`)).size}`;
     const ds = s.data.datasets;
@@ -136,7 +136,7 @@ function sourceRow(src: { file: string; kind: string; entries: number }): { labe
   return { label: path.basename(src.file), desc: `${src.kind} · ${src.entries}`, tooltip: src.file };
 }
 
-function isTpBinary(p: ProgramInfo) { return p.kind === 'binary' && /TP/.test(p.programType ?? ''); }
+function isTpBinary(p: ProgramInfo) { return p.kind === 'binary' && (p.programType ?? '').includes('TP'); }
 
 /**
  * TP programs, one per name per robot. A backup carries X.TP next to X.LS for every program
@@ -154,7 +154,7 @@ function tpProgramsOnePerName(all: ProgramInfo[]): ProgramInfo[] {
   }
   return [...byKey.values()];
 }
-function isPcBinary(p: ProgramInfo) { return p.kind === 'binary' && /KAREL/.test(p.programType ?? ''); }
+function isPcBinary(p: ProgramInfo) { return p.kind === 'binary' && (p.programType ?? '').includes('KAREL'); }
 
 // ---------------------------------------------------------------------------
 type PNode =
@@ -199,7 +199,7 @@ export function latestOnly(): boolean { return config<boolean>('views.latestBack
  * show; a workspace with no Latest folder shows everything, so the filter can never empty
  * the view.
  */
-function robotRows(s: FanucServices, groups: Map<string, ProgramInfo[]>): Array<{ type: 'robot'; group: string; programs: ProgramInfo[] }> {
+function robotRows(s: FanucServices, groups: Map<string, ProgramInfo[]>): { type: 'robot'; group: string; programs: ProgramInfo[] }[] {
   let rows = [...groups.entries()].map(([group, programs]) => ({ type: 'robot' as const, group, programs }));
   if (latestOnly() && rows.some(r => backupRank(r.group).latest)) rows = rows.filter(r => backupRank(r.group).latest);
   return rows.sort((a, b) => compareBackupDirs(a.group, b.group) || groupLabel(s, a.group, a.programs[0]).localeCompare(groupLabel(s, b.group, b.programs[0])));
@@ -787,9 +787,9 @@ Click to load this backup's registers, frames and I/O.`;
     }
     if (el.type === 'iogroup') {
       const name = DATA_KIND_DOCS[el.kind]?.name ?? 'I/O';
-      const it = new vscode.TreeItem(`${name}${/s$/.test(name) ? '' : 's'}`, vscode.TreeItemCollapsibleState.Collapsed);
+      const it = new vscode.TreeItem(`${name}${name.endsWith('s') ? '' : 's'}`, vscode.TreeItemCollapsibleState.Collapsed);
       it.description = `${el.kind} · ${el.count}`;
-      it.iconPath = icon(el.kind === 'F' || el.kind === 'M' ? 'symbol-boolean' : /I$/.test(el.kind) ? 'arrow-small-right' : 'arrow-small-left', grey);
+      it.iconPath = icon(el.kind === 'F' || el.kind === 'M' ? 'symbol-boolean' : el.kind.endsWith('I') ? 'arrow-small-right' : 'arrow-small-left', grey);
       it.tooltip = `${DATA_KIND_DOCS[el.kind]?.description ?? name}\n${el.count} named points`;
       return it;
     }

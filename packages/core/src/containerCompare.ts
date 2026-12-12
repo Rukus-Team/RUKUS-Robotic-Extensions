@@ -122,8 +122,8 @@ export function syncRelation(st: SnapshotStatus | undefined, rc: RobotCompare | 
   const wEqS = st.state === 'same';
   const ahead = wEqS ? undefined : st.lines;
   const robotKnown = !!rc;
-  const sEqR = robotKnown && !rc!.differs;
-  const behind = robotKnown && rc!.differs ? rc!.changed : undefined;
+  const sEqR = robotKnown && !rc.differs;
+  const behind = robotKnown && rc.differs ? rc.changed : undefined;
   if (!robotKnown) {
     return {
       symbol: wEqS ? '✓' : `↑${ahead ?? ''}`,

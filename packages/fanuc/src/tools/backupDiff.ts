@@ -30,7 +30,7 @@ export interface BackupDiff {
   posregs: ValueChange<string>[];
   strregs: ValueChange<string>[];
   io: IoChange[];
-  macros: Array<{ index: number; a?: string; b?: string }>;
+  macros: { index: number; a?: string; b?: string }[];
   otherFiles: OtherFileChange[];
   summary: { programs: number; positions: number; numregs: number; posregs: number; strregs: number; io: number; macros: number; otherFiles: number };
 }

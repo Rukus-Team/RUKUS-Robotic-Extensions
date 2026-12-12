@@ -89,7 +89,7 @@ export function karelStyleChecks(prog: KProgram, settings: LintSettings): LintFi
       for (const m of clean.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
         const w = m[0];
         if (w !== w.toUpperCase() && KAREL_KEYWORDS.has(w.toUpperCase())) {
-          out.push({ code: KAREL_STYLE.keywordCase, severity: 'hint', span: { line: i, col: m.index!, len: w.length }, message: `Keyword "${w}" is written ${w.toUpperCase()} in KAREL by convention.` });
+          out.push({ code: KAREL_STYLE.keywordCase, severity: 'hint', span: { line: i, col: m.index, len: w.length }, message: `Keyword "${w}" is written ${w.toUpperCase()} in KAREL by convention.` });
         }
       }
     }

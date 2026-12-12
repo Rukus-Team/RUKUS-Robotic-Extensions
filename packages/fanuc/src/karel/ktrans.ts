@@ -1,3 +1,9 @@
+/* ktrans.ts - RUKUS Robotic Extensions
+ * Runs ktrans on a KAREL source and shows its output as diagnostics.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - ktrans only in a trusted folder, with a timeout and a Cancel that kills it (D13)
+ * Known issues: none
+ */
 /**
  * Runs FANUC's ktrans.exe (from ROBOGUIDE / WinOLPC) on a KAREL source and
  * turns its output into VS Code diagnostics.
@@ -5,7 +11,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { runProcess, type RunResult } from '@core/runProcess';
 import { FanucServices } from '../services';
 import { config } from '@core/util';
 import { parseKtransIssues } from './ktransOutput';
@@ -24,14 +31,23 @@ export function findKtrans(): string | undefined {
   const configured = config<string>('karel.ktransPath', '').trim();
   if (configured) return fs.existsSync(configured) ? configured : undefined;
   try {
-    const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['ktrans'], { encoding: 'utf8' });
+    const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['ktrans'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
     const first = r.stdout?.split(/\r?\n/).find(l => l.trim());
     if (r.status === 0 && first && fs.existsSync(first.trim())) return first.trim();
   } catch { /* ignore */ }
   return DEFAULT_LOCATIONS.find(p => fs.existsSync(p));
 }
 
+/** ktrans on one file takes seconds; a hung one is stopped after this */
+export const KTRANS_TIMEOUT_MS = 120_000;
+
 export async function compileKarel(doc: vscode.TextDocument, s: FanucServices): Promise<void> {
+  // ktrans is a program on this PC chosen by settings: an untrusted folder does not get to run it
+  if (!vscode.workspace.isTrusted) {
+    const pick = await vscode.window.showWarningMessage('ktrans runs only in a trusted folder. Trust this folder to compile KAREL here.', 'Manage Workspace Trust');
+    if (pick) await vscode.commands.executeCommand('workbench.trust.manage');
+    return;
+  }
   const exe = findKtrans();
   if (!exe) {
     const pick = await vscode.window.showWarningMessage('ktrans.exe was not found. It ships with ROBOGUIDE / WinOLPC. Set robotCode.karel.ktransPath.', 'Open Settings', 'Browse…');
@@ -54,15 +70,12 @@ export async function compileKarel(doc: vscode.TextDocument, s: FanucServices): 
   const cwd = path.dirname(doc.uri.fsPath);
   s.output.appendLine(`\n[ktrans] ${exe} ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`);
 
-  const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `ktrans ${path.basename(doc.uri.fsPath)}` }, () => new Promise<{ code: number | null; out: string }>(resolve => {
-    let out = '';
-    const p = spawn(exe, args, { cwd, windowsHide: true });
-    p.stdout.on('data', d => { out += d.toString(); });
-    p.stderr.on('data', d => { out += d.toString(); });
-    p.on('error', e => resolve({ code: -1, out: out + `\n${e.message}` }));
-    p.on('close', code => resolve({ code, out }));
-  }));
-
+  const result = await runWithProgress(exe, args, cwd, path.basename(doc.uri.fsPath));
+  if (result.stopped === 'cancelled' || result.stopped === 'timeout') {
+    s.output.appendLine(result.stopped === 'cancelled' ? '[ktrans] cancelled' : `[ktrans] stopped after ${KTRANS_TIMEOUT_MS / 1000} s`);
+    if (result.stopped === 'timeout') void vscode.window.showErrorMessage(`ktrans did not finish ${path.basename(doc.uri.fsPath)} within ${KTRANS_TIMEOUT_MS / 1000} s and was stopped. Run it once from a command prompt to see whether it waits for input.`);
+    return;
+  }
   s.output.append(result.out.endsWith('\n') ? result.out : result.out + '\n');
   const diags = parseKtransOutput(result.out, doc);
   const { success, summary } = parseKtransIssues(result.out);
@@ -81,6 +94,15 @@ export async function compileKarel(doc: vscode.TextDocument, s: FanucServices): 
       ed.revealRange(first.range, vscode.TextEditorRevealType.InCenter);
     }
   }
+}
+
+/** ktrans in the background with progress and Cancel; Cancel and the timeout kill the process */
+function runWithProgress(exe: string, args: string[], cwd: string, file: string): Thenable<RunResult> {
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `ktrans ${file}`, cancellable: true }, (_p, token): Promise<RunResult> => {
+    const abort = new AbortController();
+    const sub = token.onCancellationRequested(() => abort.abort());
+    return runProcess(exe, args, { cwd, timeoutMs: KTRANS_TIMEOUT_MS, signal: abort.signal }).finally(() => { sub.dispose(); });
+  });
 }
 
 export function parseKtransOutput(out: string, doc: vscode.TextDocument): vscode.Diagnostic[] {

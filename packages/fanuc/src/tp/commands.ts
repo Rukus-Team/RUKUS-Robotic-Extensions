@@ -23,6 +23,8 @@ import { tpMenuPlace, tpCommandsHere } from './menuContext';
 import { comparePositions } from '@fanuc/tools/positionDiffCommand';
 import { callSitesOf } from './providers';
 import { commandRegistrar } from '@core/commandBoundary';
+import { parseTypedSpeed, planSetSpeed } from './motionLine';
+import { openEditLine } from './editLineForm';
 
 export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucServices) {
   const auto = new AutoRenumber(s);
@@ -38,7 +40,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     const ed = tpEditor(); if (!ed) return;
     const doc = ed.document, at = ed.selection.active;
     const place = tpMenuPlace(s.tp.get(doc), doc.lineAt(at.line).text, at.line, at.character);
-    const manifest = ctx.extension.packageJSON as { contributes: { commands: Array<{ command: string; title: string }>; menus: Record<string, Array<{ command?: string; when?: string }>> } };
+    const manifest = ctx.extension.packageJSON as { contributes: { commands: { command: string; title: string }[]; menus: Record<string, { command?: string; when?: string }[]> } };
     const titles = new Map(manifest.contributes.commands.map(c => [c.command, c.title]));
     // the menu's own conditions that can be read here: a setting that must be on, lines that must be picked
     const offered = (when: string | undefined) => (when ?? '').split(' && ').every(term =>
@@ -197,7 +199,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     if (!where) return;
     const targets = where.where === 'file' ? [{ uri: ed.document.uri, name: path.basename(ed.document.uri.fsPath) }]
       : s.index.list(ed.document.uri).filter(p => p.kind === 'tp' && p.group === s.index.groupOf(ed.document.uri)).map(p => ({ uri: p.uri, name: p.name }));
-    const docs: Array<{ name: string; doc: vscode.TextDocument }> = [];
+    const docs: { name: string; doc: vscode.TextDocument }[] = [];
     for (const t of targets) { try { docs.push({ name: t.name, doc: await vscode.workspace.openTextDocument(t.uri) }); } catch { /* skip unreadable */ } }
     const planned = planCommentSyncMany(docs.map(d => ({ name: d.name, prog: s.tp.get(d.doc) })), ds);
     if (!planned.total) { vscode.window.showInformationMessage(`Every inline comment already matches the controller (${docs.length} program${docs.length === 1 ? '' : 's'} checked).`); return; }
@@ -295,6 +297,37 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
         b.replace(spanToRange(sp.span), `${v}${sp.unit}`);
       }
     });
+  });
+
+  // Edit Line (Sam 2026-12-08, as RUKUS D-209): the cursor's motion line in one form; a PR's values greyed out (D-210)
+  reg('robotCode.tp.editLine', () => {
+    const ed = tpEditor(); if (!ed) return;
+    openEditLine(s, ed, ed.selection.active.line);
+  });
+
+  // Change Speed (Sam 2026-12-08, as RUKUS D-208): one speed on the motion lines picked (or the cursor's line); a
+  // number keeps each line's unit, a unit typed replaces it, R[n] / AR[n] take it from a register; a line the speed
+  // does not fit (% on an L line) is left as it is and counted
+  reg('robotCode.tp.changeSpeed', async () => {
+    const ed = tpEditor(); if (!ed) return;
+    const lines = selectedLines(ed);
+    const [start, end] = [lines[0] ?? ed.selection.active.line, lines[lines.length - 1] ?? ed.selection.active.line];
+    const prog = s.tp.get(ed.document);
+    const first = prog.lines.find(l => l.line >= start && l.line <= end && l.motion?.speed)?.motion?.speed;
+    if (!first) { vscode.window.showInformationMessage('Select motion lines with a speed first (or put the cursor on one).'); return; }
+    const typed = await vscode.window.showInputBox({
+      title: `Change Speed (lines ${start + 1}-${end + 1})`,
+      prompt: 'A number keeps each line\'s unit (40 on a J line is 40%); add a unit to change it: 500mm/sec, 50%, 0.5sec. R[5] takes the speed from a register.',
+      value: first.value + first.unit,
+      validateInput: v => (parseTypedSpeed(v) ? undefined : 'A number, R[n] or AR[n], with or without a unit (mm/sec, cm/min, inch/min, deg/sec, %, sec, msec).'),
+    });
+    const speed = typed === undefined ? undefined : parseTypedSpeed(typed);
+    if (!speed) return;
+    const plan = planSetSpeed(prog, start, end, speed);
+    if (plan.edits.length) await ed.edit(b => { for (const e of plan.edits) b.replace(new vscode.Range(e.line, e.col, e.line, e.col + e.len), e.newText); });
+    const kept = plan.skipped ? ` ${plan.skipped} line(s) left as they were: ${speed.value}${speed.unit ?? ''} does not fit their motion (% is for J, mm/sec and the like for L, C and A).` : '';
+    const said = `Speed set on ${plan.edits.length} line(s).${kept}`;
+    if (plan.skipped) void vscode.window.showWarningMessage(said); else void vscode.window.setStatusBarMessage(said, 4000);
   });
 
   reg('robotCode.tp.setTermination', async () => {
@@ -485,7 +518,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     if (!to) return;
 
     const text = ed.document.getText();
-    const plans: Array<{ index: number; plan: ReturnType<typeof planFrameShift> }> = [];
+    const plans: { index: number; plan: ReturnType<typeof planFrameShift> }[] = [];
     const unknown: number[] = [];
     for (const i of picked) {
       const pos = prog.positions.find(p => p.index === i);
@@ -570,14 +603,14 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
       { label: 'Each point’s own user frame', description: 'mirror within the frame the point is taught in', index: undefined as number | undefined },
       { label: 'World (UF 0)', description: 'mirror across the robot’s world plane', index: 0 },
       ...[...(data?.frames.entries() ?? [])].sort((a, b) => a[0] - b[0]).map(([i, f]) => ({
-        label: `UF ${i}`, description: `X ${f.x.toFixed(1)} Y ${f.y.toFixed(1)} Z ${f.z.toFixed(1)}`, index: i as number | undefined,
+        label: `UF ${i}`, description: `X ${f.x.toFixed(1)} Y ${f.y.toFixed(1)} Z ${f.z.toFixed(1)}`, index: i,
       })),
     ];
     const inFrame = await vscode.window.showQuickPick(frameChoices, { placeHolder: `The ${plane.label} of which frame?`, matchOnDescription: true });
     if (!inFrame) return;
 
     const text = ed.document.getText();
-    const plans: Array<{ index: number; plan: ReturnType<typeof planMirror> }> = [];
+    const plans: { index: number; plan: ReturnType<typeof planMirror> }[] = [];
     for (const i of picked) {
       const g = prog.positions.find(p => p.index === i)?.groups[0];
       if (!g) continue;
@@ -782,7 +815,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
 
     // Gather per file first, so the count and the collisions are known before anything is asked.
     const targets = scope.all ? siblings.map(p => p.uri) : [ed.document.uri];
-    const perFile: Array<{ uri: vscode.Uri; name: string; res: ReturnType<typeof planRemap> }> = [];
+    const perFile: { uri: vscode.Uri; name: string; res: ReturnType<typeof planRemap> }[] = [];
     for (const uri of targets) {
       const doc = uri.toString() === ed.document.uri.toString() ? ed.document : await vscode.workspace.openTextDocument(uri).then(d => d, () => undefined);
       if (!doc) continue;
@@ -903,7 +936,7 @@ export function registerTpCommands(ctx: vscode.ExtensionContext, s: FanucService
     const chosen: typeof candidates = [];
     for (;;) {
       const left = candidates.filter(c => !chosen.includes(c));
-      const items: Array<vscode.QuickPickItem & { info?: typeof candidates[number]; done?: boolean }> = [];
+      const items: (vscode.QuickPickItem & { info?: typeof candidates[number]; done?: boolean })[] = [];
       if (chosen.length >= 2) items.push({ label: '$(check) Done', description: `combine ${chosen.length} programs in this order: ${chosen.map(c => c.name).join(' → ')}`, done: true });
       items.push(...left.map(c => ({ label: c.name, description: c.comment ?? '', detail: vscode.workspace.asRelativePath(c.uri), info: c })));
       const pick = await vscode.window.showQuickPick(items, { placeHolder: chosen.length ? `Program ${chosen.length + 1} (after ${chosen[chosen.length - 1].name}) - or Done` : 'First program of the combined program', matchOnDescription: true, matchOnDetail: true });

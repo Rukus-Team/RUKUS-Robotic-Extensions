@@ -1,3 +1,9 @@
+/* studio.ts - RUKUS Robotic Extensions
+ * Reads RUKUS (Studio) workspaces: robots, clusters, addresses and which folders are backups.
+ * Created 2026-11-07 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - addresses read like RUKUS's RobotAddress: ;ftp= is the FTP port, ;rws2 / ;rws1 the ABB protocol; filtered, archive and 3d-values are no backups (D-227 / D-230)
+ * Known issues: none
+ */
 /**
  * RUKUS's data on disk, read by the extension. RUKUS (in this code "Studio", its working name
  * until 2026-11) is the successor of the older desktop app, RUKUS Classic; the extension reads
@@ -144,14 +150,44 @@ export function parseStudioWorkspace(text: string, root: string): StudioWorkspac
   return { root, containers, robots };
 }
 
-/** "127.0.0.9:3080" -> host + port; "[::1]:80" too; a bare host has no port */
-export function splitAddress(address: string | undefined): { host: string; port?: number } {
-  const a = (address ?? '').trim();
-  if (!a) return { host: '' };
-  const v6 = /^\[([^\]]+)\](?::(\d+))?$/.exec(a);
-  if (v6) return { host: v6[1], ...(v6[2] ? { port: Number(v6[2]) } : {}) };
-  const m = /^([^:]+):(\d+)$/.exec(a);
-  return m ? { host: m[1], port: Number(m[2]) } : { host: a };
+/** A RUKUS address taken apart: the web port follows the host, the FTP port is the `;ftp=` option, `;rws2` / `;rws1` say the ABB protocol. */
+export interface StudioAddress { host: string; port?: number; ftpPort?: number; rws?: 1 | 2 }
+
+/**
+ * "127.0.0.9:3080" -> host + port; "[::1]:80" too; a bare host has no port. The options after
+ * ';' are read as RUKUS's RobotAddress reads them (D-128): `10.0.0.5:8080;ftp=2121` has web port
+ * 8080 and FTP port 2121, `127.0.0.1:5466;rws2` is an RWS 2.0 (OmniCore) controller. A port that
+ * is not 1-65535 is no port.
+ */
+export function splitAddress(address: string | undefined): StudioAddress {
+  const text = (address ?? '').trim();
+  if (!text || text.startsWith(';')) return { host: '' };
+  const [rawHead, ...options] = text.split(';').map(p => p.trim()).filter(Boolean);
+  const head = rawHead.replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, '');
+  const out: StudioAddress = hostAndPort(head);
+  const ftp = options.map(o => /^ftp\s*=\s*(\d{1,5})$/i.exec(o)).find(m => m)?.[1];
+  const ftpPort = portOf(ftp);
+  if (ftpPort) out.ftpPort = ftpPort;
+  if (options.some(o => /^(rws2|rws2\.0|omnicore)$/i.test(o))) out.rws = 2;
+  else if (options.some(o => /^(rws1|rws1\.0|irc5)$/i.test(o))) out.rws = 1;
+  return out;
+}
+
+function hostAndPort(head: string): StudioAddress {
+  const v6 = /^\[([^\]]+)\](?::(\d+))?$/.exec(head);
+  if (v6) return withPort(v6[1], v6[2]);
+  const m = /^([^:]+):(\d+)$/.exec(head);
+  return m ? withPort(m[1], m[2]) : { host: head };
+}
+
+function withPort(host: string, port: string | undefined): StudioAddress {
+  const p = portOf(port);
+  return p ? { host, port: p } : { host };
+}
+
+function portOf(text: string | undefined): number | undefined {
+  const n = Number(text);
+  return text && Number.isInteger(n) && n >= 1 && n <= 65535 ? n : undefined;
 }
 
 /** path functions for a workspace root: Windows ones for a Windows path (a drive letter or backslashes), so
@@ -196,7 +232,7 @@ export function studioClusters(ws: StudioWorkspace): { clusters: RukusCluster[];
 }
 
 function toRukusRobot(r: StudioRobot): RukusRobot {
-  const { host, port } = splitAddress(r.address);
+  const { host, port, ftpPort, rws } = splitAddress(r.address);
   const abb = r.brand === 'abb';
   // OmniCore runs RobotWare 7 and later; an unknown version is read as IRC5 (RWS 1.0), the
   // same default RUKUS cluster files have
@@ -206,10 +242,13 @@ function toRukusRobot(r: StudioRobot): RukusRobot {
     isVirtual: /^(127\.|localhost$)/i.test(host) || /virtual/i.test(r.notes ?? ''),
     isWriteLocked: r.writeLocked, notes: r.notes, softwareVersion: r.software, make: r.brand,
     ...(!abb && port ? { httpPort: port } : {}),
+    ...(!abb && ftpPort ? { ftpPort } : {}),
     ...(abb ? {
       abb: {
-        family: rw && Number(rw[1]) >= 7 ? 'omnicore' as const : 'irc5' as const,
-        ...(port ? { port } : {}), https: false, user: 'Default User', mechUnit: 'ROB_1',
+        // ;rws2 / ;rws1 in the address says it outright; else the RobotWare version decides
+        family: rws === 2 || (rws === undefined && rw && Number(rw[1]) >= 7) ? 'omnicore' as const : 'irc5' as const,
+        // RUKUS's own check: ;rws2 (or port 443) is HTTPS
+        ...(port ? { port } : {}), https: rws === 2 || port === 443, user: 'Default User', mechUnit: 'ROB_1',
         robotWareName: r.software?.replace(/^RobotWare\s+/i, ''), robotType: r.model,
       },
     } : {}),
@@ -259,10 +298,11 @@ export function detectRukus(o: { override?: string; overrideIsStudio?: boolean; 
 /**
  * Folders Studio writes inside a robot's folder that are no backups (LastDone.NotBackups, the
  * list Studio's Kit and FanucCore use too): `replaced\<time>` holds the copies a send or a
- * snapshot restore replaced, the others are logs and reports. Only inside a Studio workspace:
+ * snapshot restore replaced, `filtered` and `archive` hold filtered and archived backups (RUKUS D-227 / D-230),
+ * the others are logs and reports. Same list as RUKUS's BackupSources.NotBackups. Only inside a Studio workspace:
  * a user's own folder called "reports" elsewhere is left alone.
  */
-export const STUDIO_NOT_BACKUPS = new Set(['alarms', 'checks', 'dcs-out', 'reports', 'replaced', 'snapshots', 'watch']);
+export const STUDIO_NOT_BACKUPS = new Set(['3d-values', 'alarms', 'archive', 'checks', 'dcs-out', 'filtered', 'reports', 'replaced', 'snapshots', 'watch']);
 
 /**
  * Never a backup, anywhere: a download in progress (RUKUS's `.incoming`, Studio's
@@ -278,7 +318,7 @@ export function isNeverBackupName(name: string): boolean {
  * `cache` remembers which folders are workspace roots, so a 2000-file scan asks the disk once
  * per folder.
  */
-export function isNonBackupFolder(dir: string, f: FsLike = realFs, cache: Map<string, boolean> = new Map()): boolean {
+export function isNonBackupFolder(dir: string, f: FsLike = realFs, cache = new Map<string, boolean>()): boolean {
   const P = pathsFor(dir);
   const parts = P.resolve(dir).split(/[\\/]+/).filter(Boolean);
   const isRoot = (i: number) => {

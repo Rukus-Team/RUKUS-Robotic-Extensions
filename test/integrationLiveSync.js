@@ -74,7 +74,13 @@ exports.run = async function () {
   vscode.window.showWarningMessage = answer('warning');
   vscode.window.showInformationMessage = answer('info');
   vscode.window.showErrorMessage = answer('error');
-  vscode.window.showQuickPick = async (items, opts) => { const list = await items; seen.push({ kind: 'quickpick', msg: opts?.placeHolder ?? opts?.title ?? '', items: (list ?? []).map(i => typeof i === 'string' ? i : i.label) }); return undefined; };
+  // write confirmations are a QuickPick with Cancel selected first (757f7bf): pick the Upload / Replace item, as the modal's button was
+  vscode.window.showQuickPick = async (items, opts) => {
+    const list = (await items) ?? [];
+    const label = i => typeof i === 'string' ? i : i.label;
+    seen.push({ kind: 'quickpick', msg: opts?.placeHolder ?? opts?.title ?? '', items: list.map(label) });
+    return list.find(i => /^(\$\([\w-]+\)\s*)?(Upload|Replace)\b/.test(label(i)));
+  };
   const since = () => { const n = seen.length; return () => seen.slice(n); };
 
   const ext = vscode.extensions.all.find(e => /robot-code$/.test(e.id));

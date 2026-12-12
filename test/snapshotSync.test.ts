@@ -1,3 +1,9 @@
+/* snapshotSync.test.ts - RUKUS Robotic Extensions
+ * Snapshot files: find, read, write, ages, listing.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - writeSnapshotFile refuses names that leave the snapshot
+ * Known issues: none
+ */
 /**
  * The snapshot sync primitives (issue #12): finding and writing snapshot files, the per-file
  * age map, the history reflog, the data/program predicates, and the verbatim push compare.
@@ -71,6 +77,12 @@ export async function run(check: (cond: unknown, msg: string) => void): Promise<
     check(fs.existsSync(path.join(snap, 'PROG.LS')) && fs.readFileSync(path.join(snap, 'PROG.LS'), 'utf8') === 'UPDATED', 'writeSnapshotFile: overwrites the existing file, keeping its name');
     writeSnapshotFile(snap, 'NEW.LS', 'NEWFILE');
     check(fs.readFileSync(path.join(snap, 'NEW.LS'), 'utf8') === 'NEWFILE', 'writeSnapshotFile: creates a new file');
+    // a name from a controller listing never writes outside the snapshot
+    for (const evil of ['../ESCAPE.LS', '..\\ESCAPE.LS', 'A/../../ESCAPE.LS', 'X.LS\r\nY']) {
+      let refused = false;
+      try { writeSnapshotFile(snap, evil, 'OUT'); } catch { refused = true; }
+      check(refused && !fs.existsSync(path.join(snap, '..', 'ESCAPE.LS')), `writeSnapshotFile: ${JSON.stringify(evil)} is refused and nothing lands outside`);
+    }
 
     // ---- the per-file age map, with an mtime fallback ----
     const at = '2026-09-24T10:00:00.000Z';

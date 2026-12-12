@@ -57,7 +57,7 @@ export function registerCleanCompare(ctx: vscode.ExtensionContext, s: FanucServi
       let a: vscode.Uri | undefined, b: vscode.Uri | undefined;
       if (picked.length >= 2) [a, b] = picked;
       else {
-        b = isProgram(clicked) ? clicked : isProgram(vscode.window.activeTextEditor?.document.uri) ? vscode.window.activeTextEditor!.document.uri : undefined;
+        b = isProgram(clicked) ? clicked : isProgram(vscode.window.activeTextEditor?.document.uri) ? vscode.window.activeTextEditor.document.uri : undefined;
         if (!b) { void vscode.window.showInformationMessage('Open a .ls or .kl program, or select two of them in the Explorer, then run Compare Ignoring Line Numbers.'); return; }
         a = await pickOther(s, b);
         if (!a) return;

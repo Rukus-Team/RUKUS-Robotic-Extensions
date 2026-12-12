@@ -76,6 +76,6 @@ export const fanucBrand: RobotBrand = {
   looksLikeBackup: names => [...names].some(l => KNOWN_VA.has(l) || /^(sysvars|sysmast|sysmacro|sysframe|sysservo)\.(sv|va)$/.test(l) || l === 'summary.dg' || l === 'backdate.dt'),
 
   /** the data and I/O files a snapshot fetch pulls on its own (moved from core's robotContainers) */
-  isDataFile: n => /\.io$/.test(n) || n === 'iostate.dg' || KNOWN_VA.has(n)
+  isDataFile: n => n.endsWith('.io') || n === 'iostate.dg' || KNOWN_VA.has(n)
     || /^(sysvars|sysmast|sysservo|sysmotion)\.(va|sv)$/.test(n) || /^dcs[a-z0-9_]*\.(va|sv)$/.test(n),
 };

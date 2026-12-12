@@ -1,3 +1,10 @@
+/* editorCommands.ts - RUKUS Robotic Extensions
+ * FANUC editor commands on a live robot: push, restore, teach, put-back after a refusal.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - Upload, Restore and Start Live Edit go through the write gate: uploads on, RUKUS lock, a confirmation with Cancel selected first naming the action, file, robot and address, logged; regions in LiveEdit
+ *          2026-12-11 Samuel Martinez - the put-back no longer retries a failed write or delete on a fresh session (sessionFallbackIo)
+ * Known issues: none
+ */
 /**
  * Commands that put the open editor and a controller in the same room.
  *
@@ -40,7 +47,9 @@ import { historyStamp, ROBOT_DIR, SNAPSHOT_HISTORY_DIR, type VerbatimDiff, type 
 import { ORDER_FILE, ASCII_UPLOAD, ASCII_PROGRAM_LOADER, readControllerOptions, canLoadAscii } from './controllerOptions';
 import { commandRegistrar } from '@core/commandBoundary';
 import { sendFileRefusal } from './sendFile';
-import { compiledForm, onRobot, putBackAfterRefusal, refusalFromAlarms, refusedWords, type KeptCopy, type PutBackIo, type PutBackResult, type Refusal } from './putBack';
+import { passWriteGate, type WriteGateHost, type WriteState } from '@core/live/writeGate';
+import { chooseWrite } from '@core/live/confirmWrite';
+import { compiledForm, onRobot, putBackAfterRefusal, refusalFromAlarms, refusedWords, sessionFallbackIo, type KeptCopy, type PutBackIo, type PutBackResult, type Refusal, type SessionIo } from './putBack';
 
 export function registerEditorCommands(ctx: vscode.ExtensionContext, s: FanucServices, robots: RobotManager) {
   const reg = commandRegistrar(ctx, s.output);
@@ -309,7 +318,7 @@ async function applyTeach(
 
   // An untaught point (`UF : F`, `********`) has nothing to edit in place: the block is
   // written afresh from the reading, which is exactly what teaching it means.
-  if (plan.blockers.some(b => /no axis values/.test(b))) { await rewriteRepresentation(ed, s, robots, robot, index, source, 'untaught'); return; }
+  if (plan.blockers.some(b => b.includes('no axis values'))) { await rewriteRepresentation(ed, s, robots, robot, index, source, 'untaught'); return; }
 
   // A representation mismatch is not an override, it is an impossibility: turning joint
   // angles into XYZWPR needs the robot's kinematic model, which is not in a backup.
@@ -339,7 +348,7 @@ async function applyTeach(
   // one Ctrl+Z reverses. A modal for that was a click on every point. The full change list
   // goes to the output channel and the toast offers Undo.
   const applied = await ed.edit(b => {
-    for (const e of plan!.edits) b.replace(new vscode.Range(e.line, e.col, e.line, e.col + e.len), e.newText);
+    for (const e of plan.edits) b.replace(new vscode.Range(e.line, e.col, e.line, e.col + e.len), e.newText);
   });
   if (!applied) { vscode.window.showErrorMessage(`Could not edit P[${index}] — the file may have changed.`); return; }
 
@@ -499,6 +508,27 @@ async function localProgram(s: FanucServices, robots: RobotManager, uri?: vscode
  * Afterwards the program is read back once and compared, so the message says whether
  * what is on the robot is what was sent.
  */
+/** What the write gate knows about a FANUC robot: uploads on, RUKUS's lock, a confirmation already given. */
+function fanucWriteState(s: FanucServices, name: string, confirmed: boolean): WriteState {
+  return {
+    notAllowed: config<boolean>('live.upload', false) ? undefined : `Uploading to robots is off, so nothing was sent to ${name}. Turn on robotCode.live.upload to allow it.`,
+    locked: s.rukus?.available ? s.rukus.robot(name)?.isWriteLocked === true : false,
+    confirmed,
+  };
+}
+
+/** The write gate's host for FANUC: the confirmation with Cancel selected first, and the robot's log. `other` is a way out that writes nothing. */
+function fanucGateHost(robots: RobotManager, other?: { label: string; command: string }): WriteGateHost {
+  return {
+    confirm: async (question, detail, action) => {
+      const pick = await chooseWrite(question, detail, action, other ? [other.label] : []);
+      if (other && pick === other.label) await vscode.commands.executeCommand(other.command);
+      return pick === action;
+    },
+    log: (robot, line) => robots.log(robot, line),
+  };
+}
+
 /** Uploads are off until the user turns them on; say so, with the way to the setting. */
 function uploadsOff(what: string): void {
   const open = 'Open Setting';
@@ -548,13 +578,6 @@ async function sendProgram(s: FanucServices, robots: RobotManager, doc: vscode.T
     try { appendAudit(r.dataRoot.root, { robotName: name, robotAddress: c.profile.host, targetKind: 'Program', targetAddress: `${c.profile.device}${file}`, targetLabel: vscode.workspace.asRelativePath(target), result, origin: opts.confirm ? 'RobotCode/UploadProgram' : 'RobotCode/LiveEdit', durationMs, machineName: os.hostname(), windowsUser: os.userInfo().username, ...extra }); }
     catch (e: any) { robots.log(name, `audit log: could not write to RUKUS's WriteAuditLog.jsonl: ${e?.message ?? e}`); }
   };
-  const locked = s.rukus?.available ? s.rukus.robot(name)?.isWriteLocked : false;
-  if (locked) {
-    audit('Refused', 0, { error: 'robot is write-locked in RUKUS' });
-    robots.log(name, `UPLOAD ${file} REFUSED: ${name} is write-locked in RUKUS`);
-    vscode.window.showWarningMessage(`${name} is write-locked in RUKUS, so nothing is uploaded to it. Unlock it in RUKUS (Cluster > Edit robot) first.`);
-    return false;
-  }
   const marker = s.containers.markerForRobot(name);
   const lockKey = marker ? marker.root.toLowerCase() : `robot:${name.toLowerCase()}`;
   const preBackup = config<boolean>('containers.prePushBackup', true);
@@ -565,18 +588,15 @@ async function sendProgram(s: FanucServices, robots: RobotManager, doc: vscode.T
     ? await isFileDirty(path.dirname(target.fsPath), target.fsPath)
     : false;
   const gitNote = dirty ? '\n\nThis program has uncommitted changes in your git repository.' : '';
-  if (opts.confirm) {
-    const kind = targetKindLabel(targetKindOfHost(c.profile.host));
-    const send = `Upload ${progName} to ${name}`;
-    const buttons = dirty ? [send, 'Open Source Control'] : [send];
-    const ok = await vscode.window.showWarningMessage(
-      `Upload ${progName} to ${kind.toLowerCase()} controller ${name}?`,
-      { modal: true, detail: `${kind} controller ${name}${kind === 'Virtual' ? ' (on this PC)' : ''}.
-
-${file} goes to ${c.profile.device} on ${name} (${c.profile.host}) over FTP. If a program of that name already exists it is replaced (its current copy is kept on this PC first, and put back if the controller refuses the new one); otherwise it is created. The controller compiles it as it lands and refuses it if the program is selected on the pendant or write-protected.${diags.length ? `\n\nThis file has ${diags.length} error${diags.length === 1 ? '' : 's'} in Problems.` : ''}${gitNote}\n\nNothing else on the robot changes.` },
-      ...buttons);
-    if (ok === 'Open Source Control') { await vscode.commands.executeCommand('workbench.view.scm'); return false; }
-    if (ok !== send) return false;
+  // the write gate: uploads on, not write-locked in RUKUS, confirmed (Cancel first), logged
+  const kind = targetKindLabel(targetKindOfHost(c.profile.host));
+  const gate = await passWriteGate({
+    action: 'Upload', object: `${file} to ${c.profile.device}`, robot: { name, host: c.profile.host },
+    detail: `${kind} controller ${name}${kind === 'Virtual' ? ' (on this PC)' : ''}. If a program of that name already exists it is replaced (its current copy is kept on this PC first, and put back if the controller refuses the new one); otherwise it is created. The controller compiles it as it lands and refuses it if the program is selected on the pendant or write-protected.${diags.length ? `\nThis file has ${diags.length} error${diags.length === 1 ? '' : 's'} in Problems.` : ''}${gitNote ? '\nThis program has uncommitted changes in your git repository.' : ''}\nNothing else on the robot changes.`,
+  }, fanucWriteState(s, name, !opts.confirm), fanucGateHost(robots, dirty ? { label: 'Open Source Control', command: 'workbench.view.scm' } : undefined));
+  if (!gate.pass) {
+    if (gate.reason) { audit('Refused', 0, { error: gate.reason }); vscode.window.showWarningMessage(gate.reason); }
+    return false;
   }
   let text = '';
   let data = Buffer.alloc(0);
@@ -800,16 +820,12 @@ async function restorePrePush(s: FanucServices, robots: RobotManager, uri?: vsco
   const name = backup.meta.robot;
   const c = robots.get(name);
   if (!c || c.state !== 'connected') { vscode.window.showWarningMessage(`${name} is not connected, so the pre-push copy cannot be restored.`); return; }
-  if (s.rukus?.available && s.rukus.robot(name)?.isWriteLocked) {
-    vscode.window.showWarningMessage(`${name} is write-locked in RUKUS, so the pre-push copy cannot be restored. Unlock it in RUKUS (Cluster > Edit robot) first.`);
-    return;
-  }
   const file = backup.meta.file;
-  const ok = await vscode.window.showWarningMessage(
-    `Restore ${file} on ${name} from the pre-push copy?`,
-    { modal: true, detail: `This writes the controller copy read before the last push (${backup.meta.at}) back over ${c.profile.device} on ${name} (${c.profile.host}). Your working file is left as it is.` },
-    'Restore');
-  if (ok !== 'Restore') return;
+  const gate = await passWriteGate({
+    action: 'Restore', object: `${file} on ${c.profile.device} from the pre-push copy`, robot: { name, host: c.profile.host },
+    detail: `This writes the controller copy read before the last push (${backup.meta.at}) back over ${file} on ${c.profile.device}. Your working file is left as it is.`,
+  }, fanucWriteState(s, name, false), fanucGateHost(robots));
+  if (!gate.pass) { if (gate.reason) vscode.window.showWarningMessage(gate.reason); return; }
   const progName = file.replace(/\.[^.]+$/, '').toUpperCase();
   const data = Buffer.from(backup.text.replace(/\r?\n/g, '\r\n'), 'latin1');
   try {
@@ -903,23 +919,20 @@ function pruneKept(robotDir: string, n: number): void {
 }
 
 /**
- * The robot's files for a put-back: this session first, and when it fails (a refusal can leave
- * the FTP session out of step) a fresh write session for the rest. close() ends the fresh one.
+ * The robot's files for a put-back, on this session and - once a READ on it fails (a refusal can
+ * leave the FTP session out of step) - on a fresh one. A write or a delete is never retried
+ * (sessionFallbackIo): its failure is reported, and putting the program back is then the user's
+ * next command. close() ends the fresh session.
  */
 function putBackIo(robots: RobotManager, p: RobotProfile, session: TransferSession): PutBackIo & { readText(file: string): Promise<string>; close(): Promise<void> } {
-  let fresh: TransferSession | undefined;
-  const on = async <T>(fn: (s: TransferSession) => Promise<T>): Promise<T> => {
-    if (!fresh) { try { return await fn(session); } catch { /* retried on a fresh session below */ } }
-    fresh ??= (await robots.openSession(p, p.device, { write: true })).session;
-    return fn(fresh);
-  };
-  return {
-    list: () => on(async x => (await x.list()).filter(f => !f.isDir).map(f => f.name)),
-    write: (file, data) => on(x => robots.writeBinary(p, file, data, p.device, x)),
-    remove: file => on(x => x.remove(file)),
-    readText: file => on(x => robots.readText(p, file, p.device, x)),
-    close: async () => { if (fresh) await fresh.close().catch(() => undefined); },
-  };
+  const io = (x: TransferSession): SessionIo => ({
+    list: async () => (await x.list()).filter(f => !f.isDir).map(f => f.name),
+    write: (file, data) => robots.writeBinary(p, file, data, p.device, x),
+    remove: file => x.remove(file),
+    readText: file => robots.readText(p, file, p.device, x),
+    close: () => x.close(),
+  });
+  return sessionFallbackIo(io(session), async () => io((await robots.openSession(p, p.device, { write: true })).session));
 }
 
 /** A send the controller did not take, with what was done about it. */
@@ -1076,6 +1089,8 @@ async function reportPushFailure(s: FanucServices, conn: { profile: { name: stri
  * it off on click; disconnecting the robot switches it off too, and says so.
  */
 class LiveEdit implements vscode.Disposable {
+  //#region Fields
+
   private readonly pairs = new Map<string, string>();   // document uri -> robot name
   private readonly status: vscode.StatusBarItem;
   private readonly subs: vscode.Disposable[] = [];
@@ -1084,6 +1099,10 @@ class LiveEdit implements vscode.Disposable {
   private readonly manual = new Set<string>();
   /** pairings already told that auto-saves stay local */
   private readonly toldAutoSave = new Set<string>();
+
+  //#endregion
+
+  //#region Constructor
 
   constructor(private readonly s: FanucServices, private readonly robots: RobotManager) {
     this.status = vscode.window.createStatusBarItem('robotCode.liveEdit', vscode.StatusBarAlignment.Left, 49);
@@ -1105,6 +1124,10 @@ class LiveEdit implements vscode.Disposable {
       }),
     );
   }
+
+  //#endregion
+
+  //#region Methods
 
   dispose() { for (const d of this.subs) d.dispose(); }
 
@@ -1137,11 +1160,11 @@ class LiveEdit implements vscode.Disposable {
       }
     }
     const kind = targetKindLabel(targetKindOfHost(c.profile.host)).toLowerCase();
-    const ok = await vscode.window.showWarningMessage(
-      `Live edit ${progName} on ${kind} controller ${name}?`,
-      { modal: true, detail: `Every save you make (Ctrl+S) of ${path.basename(target.fsPath)} is sent to ${name} (${c.profile.host}, ${c.profile.device}) and REPLACES ${progName} on the controller - with no further question until you switch it off.\n\nThe controller refuses a program that is selected or running on the pendant, so a save while it runs is reported and not applied; abort the program first.\n\nThe status bar shows the pairing; click it to stop.` },
-      'Start live edit');
-    if (!ok) return;
+    const gate = await passWriteGate({
+      action: 'Start Live Edit', object: `${progName} (${kind} controller)`, robot: { name, host: c.profile.host },
+      detail: `Every save you make (Ctrl+S) of ${path.basename(target.fsPath)} is sent to ${c.profile.device} on ${name} and REPLACES ${progName} on the controller - with no further question until you switch it off.\nThe controller refuses a program that is selected or running on the pendant, so a save while it runs is reported and not applied; abort the program first.\nThe status bar shows the pairing; click it to stop.`,
+    }, fanucWriteState(this.s, name, false), fanucGateHost(this.robots));
+    if (!gate.pass) { if (gate.reason) vscode.window.showWarningMessage(gate.reason); return; }
     this.pairs.set(key, name);
     this.toldAutoSave.delete(key);
     this.robots.log(name, `live edit ON for ${path.basename(target.fsPath)} (${progName})`);
@@ -1184,6 +1207,8 @@ class LiveEdit implements vscode.Disposable {
     this.status.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     this.status.show();
   }
+
+  //#endregion
 }
 
 // ---------------------------------------------------------------- shared

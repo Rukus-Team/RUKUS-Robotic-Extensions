@@ -69,9 +69,9 @@ export function lintKarel(prog: KProgram): KDiagnostic[] {
       const t = m[0].trim();
       if (t === '--') continue;   // a comment marker survives stripping only as the cut point; never here
       const fix = t === '==' ? '=' : t === '!=' ? '<>' : t === '&&' ? 'AND' : t === '||' ? 'OR' : t === ':=' ? '=' : t === '++' ? 'x = x + 1' : t === '//' ? '-- for a comment' : 'ELSE ... IF ... ENDIF ENDIF (KAREL has no ELSEIF)';
-      if (/^ELSE\s*IF$/i.test(t)) push(LINT_CODES.elseif, 'error', i, m.index!, m[0].length, `KAREL has no ELSE IF: nest it - ELSE, then IF ... ENDIF, then the outer ENDIF.`);
-      else if (/^(ELSEIF|ELIF)$/i.test(t)) push(LINT_CODES.elseif, 'error', i, m.index!, m[0].length, `KAREL has no ${t.toUpperCase()}: nest it - ELSE, then IF ... ENDIF, then the outer ENDIF.`);
-      else push(LINT_CODES.cStyle, 'error', i, m.index!, m[0].length, `"${t}" is not KAREL; write ${fix}.`);
+      if (/^ELSE\s*IF$/i.test(t)) push(LINT_CODES.elseif, 'error', i, m.index, m[0].length, `KAREL has no ELSE IF: nest it - ELSE, then IF ... ENDIF, then the outer ENDIF.`);
+      else if (/^(ELSEIF|ELIF)$/i.test(t)) push(LINT_CODES.elseif, 'error', i, m.index, m[0].length, `KAREL has no ${t.toUpperCase()}: nest it - ELSE, then IF ... ENDIF, then the outer ENDIF.`);
+      else push(LINT_CODES.cStyle, 'error', i, m.index, m[0].length, `"${t}" is not KAREL; write ${fix}.`);
     }
   }
 
@@ -100,15 +100,15 @@ export function lintKarel(prog: KProgram): KDiagnostic[] {
     const raw = lines[i];
     if (/^\s*--/.test(raw)) continue;
     for (const m of raw.matchAll(/'((?:[^']|'')*)'/g)) {
-      if (m[1].length > KAREL_STRING_MAX) push(LINT_CODES.stringLength, 'error', i, m.index!, m[0].length, `String literal is ${m[1].length} characters; a KAREL STRING holds at most ${KAREL_STRING_MAX}.`);
+      if (m[1].length > KAREL_STRING_MAX) push(LINT_CODES.stringLength, 'error', i, m.index, m[0].length, `String literal is ${m[1].length} characters; a KAREL STRING holds at most ${KAREL_STRING_MAX}.`);
     }
     const c = clean[i];
     for (const m of c.matchAll(/\bSTRING\s*\[\s*(\d+)\s*\]/gi)) {
       const n = parseInt(m[1], 10);
-      if (n > KAREL_STRING_MAX || n < 1) push(LINT_CODES.stringLength, 'error', i, m.index!, m[0].length, `STRING[${n}]: the length must be 1 to ${KAREL_STRING_MAX}.`);
+      if (n > KAREL_STRING_MAX || n < 1) push(LINT_CODES.stringLength, 'error', i, m.index, m[0].length, `STRING[${n}]: the length must be 1 to ${KAREL_STRING_MAX}.`);
     }
     for (const m of c.matchAll(/(?<![\w.])(\d{10,})(?![\w.])/g)) {
-      if (Number(m[1]) > KAREL_INT_MAX) push(LINT_CODES.integerRange, 'error', i, m.index!, m[0].length, `${m[1]} does not fit a KAREL INTEGER (largest is ${KAREL_INT_MAX}).`);
+      if (Number(m[1]) > KAREL_INT_MAX) push(LINT_CODES.integerRange, 'error', i, m.index, m[0].length, `${m[1]} does not fit a KAREL INTEGER (largest is ${KAREL_INT_MAX}).`);
     }
   }
 
@@ -147,7 +147,7 @@ export function lintKarel(prog: KProgram): KDiagnostic[] {
   // A bare `ROUTINE x` may carry its parameters in a way the parser did not see (the corpus
   // has `ROUTINE x --(a; b : INTEGER)` and lists split over lines), and an external
   // `FROM prog` declaration is only a copy of the truth - the providing program has it.
-  const complete = (r: typeof prog.routines[number]) => !r.from && /\(/.test(clean[r.line] ?? '') && /\)/.test(clean[r.line] ?? '');
+  const complete = (r: typeof prog.routines[number]) => !r.from && (clean[r.line] ?? '').includes('(') && (clean[r.line] ?? '').includes(')');
   const routines = new Map(prog.routines.filter(r => r.params !== undefined && complete(r)).map(r => [r.upper, r]));
   if (routines.size) {
     for (let i = 0; i < clean.length; i++) {
@@ -156,14 +156,14 @@ export function lintKarel(prog: KProgram): KDiagnostic[] {
       for (const m of c.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
         const r = routines.get(m[1].toUpperCase());
         if (!r || r.line === i) continue;
-        const args = countArgs(c, m.index! + m[0].length);
+        const args = countArgs(c, m.index + m[0].length);
         if (args === undefined) continue;   // runs past the line: not judged
         const want = r.params!.length;
-        if (args !== want) push(LINT_CODES.argCount, 'error', i, m.index!, m[1].length, `${r.name} takes ${want} argument${want === 1 ? '' : 's'} (line ${r.line + 1}); ${args} given.`);
+        if (args !== want) push(LINT_CODES.argCount, 'error', i, m.index, m[1].length, `${r.name} takes ${want} argument${want === 1 ? '' : 's'} (line ${r.line + 1}); ${args} given.`);
       }
       // a call with no parentheses to a routine that takes parameters
       const bare = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(c);
-      if (bare) { const r = routines.get(bare[1].toUpperCase()); if (r && r.params!.length && r.line !== i) push(LINT_CODES.argCount, 'error', i, c.indexOf(bare[1]), bare[1].length, `${r.name} takes ${r.params!.length} argument${r.params!.length === 1 ? '' : 's'} (line ${r.line + 1}); none given.`); }
+      if (bare) { const r = routines.get(bare[1].toUpperCase()); if (r?.params!.length && r.line !== i) push(LINT_CODES.argCount, 'error', i, c.indexOf(bare[1]), bare[1].length, `${r.name} takes ${r.params.length} argument${r.params.length === 1 ? '' : 's'} (line ${r.line + 1}); none given.`); }
     }
   }
 

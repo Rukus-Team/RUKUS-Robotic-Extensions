@@ -1,13 +1,23 @@
+/* robotContainers.ts - RUKUS Robotic Extensions
+ * Robot containers: markers, classification, snapshots, compare normalization and the pre-push copy.
+ * Created 2026-10-04 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - attrib +h runs from an argument list in the background with a timeout (D15)
+ *          2026-12-11 Samuel Martinez - writeSnapshotFile refuses a name that is not a controller file name (no ../ out of the snapshot)
+ *          2026-12-11 Samuel Martinez - a push-backup.json whose file name is not a controller name is not read
+ * Known issues: none
+ */
 /**
  * Per-robot container types and helpers — pure, vscode-free.
  * This module imports only node builtins and the (equally pure) .va parser, so that test/run.ts
  * can import it directly without pulling in vscode (which fails outside the extension host).
  */
+import { runProcess } from './runProcess';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { robotNameFromFolder, folderDate, ROBOT_FOLDER_PATTERNS } from './backupFolders';
 import { looksLikeAnyBackup, isAnyBrandDataFile } from './brand';
+import { isSafeFileName } from './live/remoteNames';
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
@@ -730,7 +740,7 @@ export function snapshotRelKey(rel: string): string {
  * The upper-cased file names of the entries at or under a snapshot directory prefix, for
  * scoping a folder fetch to what that directory holds. Empty entries yield nothing.
  */
-export function snapshotNamesUnder(entries: ReadonlyArray<{ rel: string }>, prefix: string): string[] {
+export function snapshotNamesUnder(entries: readonly { rel: string }[], prefix: string): string[] {
   const trimmed = prefix.replace(/^\/+|\/+$/g, '');
   const p = trimmed ? trimmed.toLowerCase() + '/' : '';
   return [...new Set(entries.filter(e => e.rel.toLowerCase().startsWith(p)).map(e => path.basename(e.rel).toUpperCase()))];
@@ -856,11 +866,14 @@ export function readSnapshotProgram(snapshotDir: string, name: string, kind: 'tp
  * left behind. Returns the snapshot-relative path actually written.
  */
 export function writeSnapshotFile(snapshotDir: string, relPath: string, data: Uint8Array | string): string {
+  // the name came from a controller listing: only plain names, and never outside the snapshot
+  const parts = relPath.split(/[\\/]/).filter(Boolean);
+  if (!parts.length || !parts.every(isSafeFileName)) throw new Error(`"${relPath.slice(0, 80)}" is not a controller file name; it was not written to the snapshot.`);
   const existing = findSnapshotFile(snapshotDir, relPath);
   const target = existing ?? path.join(snapshotDir, relPath.split(/[\\/]/).filter(Boolean).join(path.sep));
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.tmp-${Date.now()}`;
-  fs.writeFileSync(tmp, data as any);
+  fs.writeFileSync(tmp, data);
   try { fs.renameSync(tmp, target); }
   catch { fs.copyFileSync(tmp, target); try { fs.rmSync(tmp, { force: true }); } catch { /* best effort */ } }
   return path.relative(snapshotDir, target).replace(/\\/g, '/');
@@ -1143,6 +1156,8 @@ export function readPushBackup(containerRoot: string, fileName?: string): { text
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(dir, 'push-backup.json'), 'utf8')) as PushBackupMeta;
     const file = fileName ?? meta.file;
+    // push-backup.json can come with a cloned repository: its file name is not trusted
+    if (!isSafeFileName(file) || !isSafeFileName(meta.file)) return undefined;
     return { text: fs.readFileSync(path.join(dir, file), 'latin1'), meta };
   } catch { return undefined; }
 }
@@ -1281,9 +1296,9 @@ export function removeCellController(
  * On Unix, dot-prefixed directories are hidden by convention in file explorers.
  */
 function hideDir(dir: string): void {
-  if (process.platform === 'win32') {
-    try { require('child_process').execSync(`attrib +h "${dir}"`, { stdio: 'ignore' }); } catch { /* best effort */ }
-  }
+  // an argument list, not a command string (a folder name with a quote cannot become a command),
+  // in the background with a timeout: the caller never waits on it, and it is best effort
+  if (process.platform === 'win32') void runProcess('attrib', ['+h', dir], { timeoutMs: 5000 });
 }
 
 // ── Backup folders: recognising them, and finding a robot's ────────────────────────────────

@@ -118,10 +118,10 @@ export function parseKarel(text: string): KProgram {
   let section: 'none' | 'var' | 'const' | 'type' = 'none';
   let currentRoutine: KSymbol | undefined;
   let routineHasBody = false;
-  const blockStack: Array<{ kind: string; span: KSpan; expect: string; name?: string }> = [];
+  const blockStack: { kind: string; span: KSpan; expect: string; name?: string }[] = [];
   let currentStruct: KSymbol | undefined;
   /** names of a declaration whose type is still on a later line */
-  const pendingNames: Array<{ line: string; raw: string; lineNo: number }> = [];
+  const pendingNames: { line: string; raw: string; lineNo: number }[] = [];
   let pendingDoc: string[] = [];
   let inMainBody = false;
   /** an %INCLUDE at declaration level: ktrans pastes it in place, so the section it ENDS in
@@ -168,9 +168,9 @@ export function parseKarel(text: string): KProgram {
       const params = parseParams(rm[3] ?? '');
       const sym: KSymbol = { name: rm[1], upper: rm[1].toUpperCase(), kind: 'routine', span, line: i, params, returnType: rm[5], from: rm[7], detail: raw.trim().replace(/\s+/g, ' '), doc: takeDoc() };
       // Multi-line parameter lists: keep appending lines until ")" found
-      if (rm[2] === undefined && /\(/.test(line) && !/\)/.test(line)) {
+      if (rm[2] === undefined && line.includes('(') && !line.includes(')')) {
         let j = i; let acc = line;
-        while (j + 1 < lines.length && !/\)/.test(acc)) { j++; acc += ' ' + clean[j]; }
+        while (j + 1 < lines.length && !acc.includes(')')) { j++; acc += ' ' + clean[j]; }
         const inner = /\(([^)]*)\)/.exec(acc);
         if (inner) sym.params = parseParams(inner[1]);
         const rt = /\)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(acc); if (rt) sym.returnType = rt[1];

@@ -91,7 +91,7 @@ export class SectionedTreeCore {
 
   private claim<T>(s: Section, list: T[] | null | undefined): T[] {
     const out = list ?? [];
-    for (const el of out) if (el && typeof el === 'object') this.owner.set(el as object, s);
+    for (const el of out) if (el && typeof el === 'object') this.owner.set(el, s);
     return out;
   }
 

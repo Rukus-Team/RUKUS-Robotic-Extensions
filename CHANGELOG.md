@@ -1,5 +1,84 @@
 # Changelog
 
+## Unreleased - fixes from the 2026-12-11 audit
+
+### FANUC FTP
+- A file transfer ends when the controller says it is done (226), when the whole file has arrived, or when the
+  controller closes the connection. It no longer waits about a minute for the controller to close a connection it
+  keeps open, and a file that arrives short is reported as incomplete instead of opened short.
+- One login per Get: the list and every file of a Get, an auto-refresh tick or a fetch of matching files go
+  through one FTP session.
+- Fetch and Pull on a folder list and read on one FTP session too. A Pull asks before it connects
+  ("Pull up to N file(s)"), counting the working files it may replace, so no login is held open while the
+  question waits.
+- The Files panel no longer shows the controller's background-edit copies (`-BCKEDT-.LS`, `-BCKED8-.TP`), the
+  same as the robot's folders.
+- Program sizes come from `LIST *.TP` (a whole-folder listing reports 0 for programs), so "unchanged on the robot"
+  is decided on real sizes; a size of 0 never counts as unchanged. Background-edit copies (`-BCKEDT-`) are left out
+  of the listing. The Files view uses the listing it already has.
+- A device or file name a controller cannot have (a path, a line break) is refused before it reaches an FTP
+  command, an HTTP request or a file on this PC.
+
+### Writes
+- No write is sent twice on its own: a failed put-back is not retried on a new connection, and an ABB write that
+  meets a reset connection is not resent. Reads still are.
+- Every FANUC and ABB write goes through one write gate: it is refused when writes are off or the robot is
+  write-locked in RUKUS, asked first, and logged.
+- Write confirmations list Cancel first, so Enter cancels. ABB confirmations show the controller's address.
+- The typed confirmation before the first run or motion on a robot is asked on virtual controllers too, once per
+  robot and address.
+
+### RUKUS
+- A RUKUS robot address with `;ftp=2121` uses that FTP port; an ABB address with `;rws2` connects as an OmniCore
+  controller.
+- The `archive`, `filtered` and `3d-values` folders RUKUS writes are not taken for backups.
+- A 404 for the robot's home page says to check the Web port.
+
+### Webviews
+- Only a page's own scripts can run: a `<script>` that comes in with a program, controller or file name stays
+  blocked.
+- What a page sends back is checked before anything acts on it: known messages only, names and numbers bounded.
+  The Cell page can change only the settings it shows.
+- **Test** in Robot Connections uses the password in the form without saving it; only **Save** stores it.
+
+### Other
+- ktrans runs only in a trusted folder, in the background with Cancel, and is stopped after 2 minutes.
+- Hiding the `.robocode` folder on Windows no longer runs a command string and no longer blocks VS Code.
+- Auto-refresh is never faster than every 2 s (settings, the form and robot.json / cell.json).
+- Typing in a TP program redraws its decorations once you pause, for that program only; the flowchart redraws
+  after 300 ms. A changed `.va` file is the only one read again.
+- Development tools updated (vsce 4.1, esbuild 0.28, typescript-eslint 8.75); the code is checked against the
+  VS Code 1.90 API it says it needs. Packaging now needs Node 22 or newer.
+- Tests run on a fresh checkout: the I/O configuration and V8.30 test files are synthetic.
+
+## 26.119.15 - 2026-12-08 - TP: Edit Motion, Change Speed; folders: Open In Terminal
+
+### Edit Motion (as RUKUS's Edit Motion)
+- Right-click a TP motion line, **RUKUS > For This Line... > Edit Motion...**: a form opens beside the program with
+  the line as it will be written at the top, then the motion type (J, L, C, A), P or PR and its number, the comment,
+  the speed and its unit (only the units that fit the motion type), FINE / CNT / CR, and the options as switches
+  (ACC, Offset, Tool_Offset, Wjnt, INC, PTH, Skip) and as text. **Apply To Line** writes it in the controller's
+  layout as one undo step; a problem (a % on an L move, CNT 150) is said in the form and nothing is changed.
+- A P[n]'s values (group 1 of the program's `/POS`) can be changed in the same form; only the values you change
+  are written.
+- A PR[n]'s values are read from the controller data (`posreg.va`) and are **greyed out** with a note: this
+  extension does not write position registers. Change them on the pendant, or in RUKUS with its companion
+  installed.
+
+### Change Speed on Selected Lines
+- Pick lines, right-click, **RUKUS > For This Line... > Change Speed on Selected Lines...** (or **RUKUS >
+  FANUC TP**): type one speed. A number keeps each line's unit (40 on a J line is 40%, on an L line 40mm/sec);
+  type a unit to change it (500mm/sec, 50%, 0.5sec), or R[5] to take the speed from a register. A line the speed
+  does not fit is left as it is and counted in a warning.
+- **Scale Speeds** stays in **RUKUS > FANUC TP** (it left the For This Line list to keep it to ten entries).
+- Edit Motion holds J <-> L and the termination, so **For This Line...** on a motion line no longer lists **Convert
+  Motion** or **Set Termination**; both are still in **RUKUS > FANUC TP**. The teach entries stay.
+
+### Open In Terminal With FTP
+- Right-click a folder in the Explorer, **Open In Terminal With FTP**: a terminal in that folder, named after the
+  folder's robot, with `ftp <address>` typed for you and not sent (press Enter to connect). A folder with no
+  robot opens a plain terminal.
+
 ## 26.119.14 - 2026-11-30 - TP right-click: the line's commands first
 
 ### "For This Line..." is the first entry of the RUKUS menu

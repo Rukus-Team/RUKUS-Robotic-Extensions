@@ -1,3 +1,10 @@
+/* client.ts - RUKUS Robotic Extensions
+ * Robot Web Services client for ABB IRC5 (RWS 1.0) and OmniCore (RWS 2.0): reads, files and the control writes.
+ * Created 2026-10-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - readOnlyView / RwsReader: the client without its writes, for reads and calculations
+ *          2026-12-11 Samuel Martinez - only a GET/HEAD is resent after a kept-alive reset; POST/PUT/DELETE fail to the caller
+ * Known issues: none
+ */
 /**
  * A Robot Web Services 1.0 client for an IRC5 (RobotWare 6): the ABB side of "talk to the
  * controller", the way packages/core/src/live does it for FANUC over its web server and FTP.
@@ -344,7 +351,7 @@ export class RwsClient {
    */
   async robTarget(mechUnit = 'ROB_1', opts: { tool?: string; wobj?: string; coordinate?: 'Base' | 'World' | 'Tool' | 'Wobj' } = {}): Promise<RwsRobTarget> {
     // RW 6.16 spells the world frame "Word": coordinate=World is an HTTP 400 (RobotStudio VC, 2026-09-25)
-    const q = Object.entries(opts).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(k === 'coordinate' && v === 'World' ? 'Word' : v!)}`).join('&');
+    const q = Object.entries(opts).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(k === 'coordinate' && v === 'World' ? 'Word' : v)}`).join('&');
     const f = itemOf(await this.page(`/rw/motionsystem/mechunits/${encodeURIComponent(mechUnit)}/robtarget${q ? `?${q}` : ''}`), 'ms-robtargets')?.fields ?? {};
     const n = (k: string) => Number(f[k]);
     return {
@@ -832,13 +839,47 @@ export class RwsClient {
       // RW 6 mastership lives as long as the connection: when it closes, nothing is held any more
       req.on('socket', sock => { if (!(sock as any).__rwsWatched) { (sock as any).__rwsWatched = true; sock.once('close', () => { this.holdsMastership = false; }); } });
       req.on('error', (e: NodeJS.ErrnoException) => {
-        // a kept-alive socket the controller closed while idle: send once more on a new one
-        if (!again && req.reusedSocket && e.code === 'ECONNRESET') settle(() => resolve(this.raw(method, path, headers, body, true, signal)));
+        // a kept-alive socket the controller closed while idle: a READ is sent once more on a
+        // new one; a write is not (it may have been carried out), its failure goes to the caller
+        if (!again && req.reusedSocket && e.code === 'ECONNRESET' && resendsAfterReset(method)) settle(() => resolve(this.raw(method, path, headers, body, true, signal)));
         else settle(() => reject(e));
       });
       req.end(body);
     });
   }
+}
+
+/** The client's methods that change the controller (or its session); a read-only view leaves them out. */
+export const RWS_WRITE_METHODS = [
+  'subscribe', 'unsubscribe', 'logout', 'startBackup', 'deletePath', 'setSpeedRatio', 'setMotors', 'resetProgramPointer', 'startRapid', 'stopRapid',
+  'uploadFile', 'loadModule', 'unloadModule', 'setSignal', 'setRapidData', 'requestWriteAccess', 'registerRemote', 'releaseWriteAccess',
+] as const;
+
+/** What a read or a calculation may call: the client without its writes. */
+export type RwsReader = Omit<RwsClient, typeof RWS_WRITE_METHODS[number]>;
+
+/**
+ * The client as a read-only view: the same object, but a write method throws instead of
+ * sending (the types already leave them out; this holds for a cast too).
+ */
+export function readOnlyView(client: RwsClient): RwsReader {
+  const writes: ReadonlySet<PropertyKey> = new Set(RWS_WRITE_METHODS);
+  return new Proxy(client, {
+    get(target, prop, receiver) {
+      if (writes.has(prop)) return () => { throw new Error(`${String(prop)} changes the controller; it is not available to a read`); };
+      const v: unknown = Reflect.get(target, prop, receiver);
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+}
+
+/**
+ * Whether a request whose kept-alive connection the controller reset may be sent again by
+ * itself: only a read (GET, HEAD). A POST, PUT or DELETE changes the controller and may already
+ * have been carried out, so it is never resent without a new user decision.
+ */
+export function resendsAfterReset(method: string): boolean {
+  return method === 'GET' || method === 'HEAD';
 }
 
 /**

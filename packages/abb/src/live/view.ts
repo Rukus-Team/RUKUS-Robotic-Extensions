@@ -1,3 +1,9 @@
+/* view.ts - RUKUS Robotic Extensions
+ * The ABB Controllers section of the Cell view: tree, commands, backup and the page.
+ * Created 2026-10-08 | Modified 2026-12-11
+ * Updates: 2026-12-11 Samuel Martinez - Back Up asks with Cancel first and the controller's address; RUKUS's write lock reaches the write gate
+ * Known issues: none
+ */
 /**
  * The "ABB Controllers" sidebar section and its commands, plus the program/motion pointer
  * marks in RAPID editors.
@@ -21,6 +27,7 @@
  * "Convert Target on Controller" turns the jointtarget or robtarget under the cursor into the
  * other with the controller's own kinematics (tool0, base frame).
  */
+import { chooseWrite } from '@core/live/confirmWrite';
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import type { Services } from '@core/services';
@@ -292,6 +299,8 @@ function findModule(s: Services, name: string): vscode.Uri | undefined {
 
 export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services): AbbControllers {
   const ctrls = new AbbControllers(ctx.secrets, s.output, ctx.globalState);
+  // RUKUS's write lock holds for ABB writes too (the write gate asks)
+  ctrls.lockedInRukus = name => (s.rukus?.available ? s.rukus.robot(name)?.isWriteLocked === true : false);
   const tree = new AbbTree(ctrls);
   // The controllers are rows of the Cell view, beside the FANUC robots (VSC test 2026-11-07, item 17):
   // the separate ABB Controllers view sat off the bottom of the side bar. Its commands are unchanged.
@@ -476,7 +485,7 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
     const label = (f: AbbFound) => controllerLabel(f) ?? f.host;
     const known = (f: AbbFound) => ctrls.list().find(x => x.profile.host === f.host && (x.profile.port ?? (x.profile.https ? 443 : 80)) === f.port)
       ?? ctrls.list().find(x => !!matchEndpoint([{ ...f, pid: 0, image: '' }], ctrls.expected(x) ?? { name: x.profile.name }));
-    const items: Array<vscode.QuickPickItem & { f?: AbbFound; owner?: ReturnType<typeof known>; range?: boolean }> = found.map(f => {
+    const items: (vscode.QuickPickItem & { f?: AbbFound; owner?: ReturnType<typeof known>; range?: boolean })[] = found.map(f => {
       const owner = known(f);
       return {
         label: label(f),
@@ -605,7 +614,7 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
     const live = ctrl && task && ctrls.get(ctrl)?.state === 'connected';
     if (!uri && !live) { vscode.window.showInformationMessage(`${p.module} is not in the workspace. Open the backup or folder that holds it to jump to ${p.routine}.`); return; }
     // the workspace copy when there is one (it is what gets edited); otherwise the controller's own text
-    const type = live ? ctrls.get(ctrl!)?.snapshot.modules?.get(task!)?.find(m => m.name.toUpperCase() === p.module.toUpperCase())?.type : undefined;
+    const type = live ? ctrls.get(ctrl)?.snapshot.modules?.get(task)?.find(m => m.name.toUpperCase() === p.module.toUpperCase())?.type : undefined;
     const ed = uri ? await vscode.window.showTextDocument(uri, { preview: true }) : await openModule(ctrl!, task!, p.module, type);
     if (p.begin) {
       const a = new vscode.Position(p.begin.line - 1, Math.max(0, p.begin.col - 1));
@@ -694,10 +703,10 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
       if (!picked?.[0]) return;
       folder = picked[0].fsPath;
       const keep = 'Back Up (keep a copy on the controller)', drop = 'Back Up, then remove it from the controller';
-      const ok = await vscode.window.showWarningMessage(`Take a backup of ${name}?`, {
-        modal: true,
-        detail: `The controller writes ${backupName} under $BACKUP, as a backup from the FlexPendant does; RAPID keeps running and nothing else on the controller changes. Then it is downloaded to ${path.join(folder, backupName)}.\n\n"Remove" deletes only that backup folder from the controller once it is on this PC.`,
-      }, keep, drop);
+      // Cancel is selected first (confirmWrite.ts); the question names the robot and its address
+      const ok = await chooseWrite(`Back up ${backupName} on ${name} (${c.profile.host})?`,
+        `The controller writes ${backupName} under $BACKUP, as a backup from the FlexPendant does; RAPID keeps running and nothing else on the controller changes. Then it is downloaded to ${path.join(folder, backupName)}.\n"Remove" deletes only that backup folder from the controller once it is on this PC.`,
+        keep, [drop]);
       if (!ok) return;
       remove = ok === drop;
       await ctx.globalState.update(LAST, folder);
@@ -710,7 +719,7 @@ export function registerAbbControllers(ctx: vscode.ExtensionContext, s: Services
       const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Backing up ${name}`, cancellable: true }, async (p, token) => {
         token.onCancellationRequested(() => cancel.abort());
         let lastDone = 0;
-        return ctrls.backup(name, backupName!, folder!, {
+        return ctrls.backup(name, backupName, folder, {
           remove, signal: cancel.signal,
           progress: (msg, done, total) => {
             const inc = total && done !== undefined ? ((done - lastDone) / total) * 100 : undefined;

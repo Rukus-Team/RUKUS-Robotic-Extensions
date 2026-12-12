@@ -20,7 +20,7 @@ function parseNested(src: string): Nested[] | undefined {
 }
 
 const nums = (v: Nested | undefined, n: number): number[] | undefined =>
-  Array.isArray(v) && v.length === n && v.every(x => typeof x === 'number') ? (v as number[]) : undefined;
+  Array.isArray(v) && v.length === n && v.every(x => typeof x === 'number') ? (v) : undefined;
 
 /**
  * The jointtarget or robtarget value around `offset`: the outermost [...] of the statement the
