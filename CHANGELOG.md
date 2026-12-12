@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased - fixes from the 2026-12-11 audit
+## 26.129.1 - 2026-12-12 - Audit fixes: one write gate, faster FTP
+
+Also brings 26.119.15 (below), which was never released on its own: **Edit Motion** and **Change Speed** on TP
+lines, and **Open In Terminal** on folders.
 
 ### FANUC FTP
 - A file transfer ends when the controller says it is done (226), when the whole file has arrived, or when the
