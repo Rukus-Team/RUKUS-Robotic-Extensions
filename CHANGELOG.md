@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased - ABB in RUKUS clusters
+
+- **A cell's controllers have a brand.** A controller in `cell.json` can say `"brand": "abb"` and keep its Robot Web
+  Services details (`family` `irc5` or `omnicore`, `httpPort`, `https`, `rwsUser`, `mechUnit`); without a brand it is
+  FANUC, so every existing `cell.json` works as before. An unknown brand or ABB family is refused with a message
+  naming the controller. ABB controllers are never added to the FANUC Controllers view or tried over FTP/HTTP; the
+  Cell page shows them with their RWS version, and Bind To Controller lists them with their brand.
+- **Clicking or syncing a RUKUS cluster writes its ABB robots into `cell.json` too**, each with its brand and RUKUS's
+  RWS details (never the password). A robot container's controller binding to an ABB robot no longer warns.
+- **Send Cell To RUKUS writes ABB controllers as RUKUS ABB robots** (`"Make": "Abb"`, `Family`, `Port`, `UseHttps`,
+  `RwsUser`, `MechUnit`), the way RUKUS saves them. An ABB robot RUKUS already has takes the new address and RWS
+  details and keeps its password, identity, notes and write lock; a new one has no RWS password yet (enter it in RUKUS).
+  A robot of the other brand with the same name is never touched.
+- **ABB Back Up is filed in RUKUS's backup store** when the controller belongs to a RUKUS cluster: the download goes to
+  `<cluster>\<robot>\<batch>` named by RUKUS's templates (never `Latest`), with RUKUS's `rukus-backup.json`
+  (`BackupType` `ABB`), as FANUC backups are, so RUKUS lists it. A second backup in the same minute gets `_2`. An
+  incomplete download gets no manifest and says so. A controller outside RUKUS still asks for a download folder.
 ## Unreleased - Transfers panel, heartbeat during FTP transfers (#77)
 
 - **Transfers panel (experimental).** Tick **Experimental: Transfers Panel** (`robotCode.experimental.transfersPanel`,
