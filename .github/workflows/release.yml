@@ -2,7 +2,8 @@
 # When public-sync pushes a version tag, publishes the GitHub release with the .vsix that the tag's commit carries
 # (built in the private source repo; the public repo has no source) and the version's CHANGELOG section as the notes.
 # Created 2026-10-04 | Modified 2026-12-15
-# Updates: 2026-12-15 Samuel Martinez - No build here: the tag's commit carries robot-code-<version>.vsix, built and tested in the private repo.
+# Updates: 2026-12-15 Samuel Martinez - checkout v7.0.1, the same pin as the private workflows.
+#          2026-12-15 Samuel Martinez - No build here: the tag's commit carries robot-code-<version>.vsix, built and tested in the private repo.
 # Known issues: none recorded
 name: Release
 
@@ -19,7 +20,7 @@ jobs:
     permissions:
       contents: write   # only this job, to create the release
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Release notes
         run: |
           v="${GITHUB_REF_NAME#v}"
