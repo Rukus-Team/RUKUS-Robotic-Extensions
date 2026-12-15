@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased - Transfers panel, heartbeat during FTP transfers (#77)
+
+- **Transfers panel (experimental).** Tick **Experimental: Transfers Panel** (`robotCode.experimental.transfersPanel`,
+  off by default) for a **Transfers** view in the bottom panel. It shows the same transfer queue as the status bar item:
+  **Active**, **Queued** and **Recent** groups, each entry's robot, file, state, current step and elapsed time, and its
+  technical log (`ftp(s3): RETR MD:MAIN.LS`) when expanded. **Cancel** on an entry removes a queued one and stops a
+  running one where that is safe (the same rule as the queue picker); **Cancel All** and **Clear Recent** are on the
+  view's title bar. Opening or closing the view never touches a transfer.
+- **The heartbeat keeps checking FTP robots during a transfer.** An FTP robot's heartbeat is a bare TCP connect to the
+  FTP port (no login, no second session), so it now runs while a transfer owns the robot; if it gets no answer then,
+  the robot reads as "heartbeat paused", never red. The HTTP heartbeat still waits for the transfer to finish: it is a
+  real request to the controller's web server, which serves one request at a time.
+- Internal: `TransferQueue.clearRecent`; the panel's rows (`transfersTree.ts`) and the heartbeat's decisions
+  (`heartbeatPlan.ts`) are VS Code-free and unit-tested.
+
 ## 26.129.7 - 2026-12-15 - Back on the VS Code Marketplace
 
 - **Robot Code updates through VS Code again.** It has been on the VS Code Marketplace (publisher `rukus-team`)
