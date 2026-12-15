@@ -1,0 +1,41 @@
+# release.yml - RUKUS Robotic Extensions (runs in the PUBLIC repo; copied there as .github/workflows/release.yml by public-sync)
+# When public-sync pushes a version tag, publishes the GitHub release with the .vsix that the tag's commit carries
+# (built in the private source repo; the public repo has no source) and the version's CHANGELOG section as the notes.
+# Created 2026-10-04 | Modified 2026-12-15
+# Updates: 2026-12-15 Samuel Martinez - No build here: the tag's commit carries robot-code-<version>.vsix, built and tested in the private repo.
+# Known issues: none recorded
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only this job, to create the release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Release notes
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          [ -f "robot-code-$v.vsix" ] || { echo "::error::the tag's commit has no robot-code-$v.vsix"; exit 1; }
+          title=$(awk -v v="$v" 'index($0,"## " v " - ")==1{sub(/^## [^ ]+ - [^ ]+ - /,"");print;exit}' CHANGELOG.md)
+          echo "TITLE=Robot Code $v${title:+ - $title}" >> "$GITHUB_ENV"
+          awk -v v="$v" '/^## /{if(f)exit; if(index($0,"## " v " ")==1||$0=="## " v){f=1;next}} f' CHANGELOG.md > notes.md
+          {
+            echo
+            echo '**Install:** search "RUKUS Robotic Extensions" in the VS Code Extensions view (it updates by itself), or download'
+            echo '`robot-code-'"$v"'.vsix` below and run **Extensions: Install from VSIX...**.'
+          } >> notes.md
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "Release $GITHUB_REF_NAME exists; leaving it."; exit 0; fi
+          gh release create "$GITHUB_REF_NAME" "robot-code-$VERSION.vsix" --title "$TITLE" --notes-file notes.md --verify-tag

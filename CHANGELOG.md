@@ -1,5 +1,21 @@
 # Changelog
 
+## 26.129.7 - 2026-12-15 - Back on the VS Code Marketplace
+
+- **Robot Code updates through VS Code again.** It has been on the VS Code Marketplace (publisher `rukus-team`)
+  since October, but the December releases (26.129.1 to 26.129.6) only went to GitHub, so VS Code stayed on
+  26.119.14. This release and the ones after it go to the Marketplace too; VS Code offers the update by itself.
+  If you installed a `.vsix` by hand, install it once from the Extensions view (search "RUKUS Robotic Extensions").
+- The README's header template line and 26.129.6's changelog no longer name the customers the two default templates
+  were first made for.
+- Internal: the source is back in its private repository (the December work moved over from the public one, which
+  now holds only the README, this changelog, the license, the issue forms and the releases). Merging a release PR
+  releases it: GitHub tests and packages the `.vsix`, tags it, publishes the GitHub release on the public repository
+  and publishes to the Marketplace (Azure sign-in, no stored token). The test fixtures that came from a real
+  controller (I/O configuration, V8.30 programs) are replaced by the synthetic ones. `build.sh --release` still
+  releases from the PC; `--marketplace` also publishes with a token. RUKUS Studio's language workers (`studio/`)
+  keep the rules they have not been cleaned up for as lint warnings.
+
 ## 26.129.6 - 2026-12-15 - Public releases repo, customer details removed
 
 - Releases now come from a separate public repository,
