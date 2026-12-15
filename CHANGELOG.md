@@ -6,8 +6,8 @@
   [Rukus-Team/RUKUS-Robotic-Extensions](https://github.com/Rukus-Team/RUKUS-Robotic-Extensions). It holds the
   README, this changelog, the license, the issue forms and the `.vsix` downloads; issues and ideas are welcome there.
   The source code is kept in a private repository. **Report an Issue** and the Marketplace links go to the public one.
-- The default header templates GM and Stellantis are renamed **OEM Style A** and **OEM Style B** (same lines as
-  before). Templates you saved in `robotCode.tp.headerTemplates` keep their names; the status bar shows the new name
+- The two customer-named default header templates are renamed **OEM Style A** and **OEM Style B** (same lines
+  as before). Templates you saved in `robotCode.tp.headerTemplates` keep their names; the status bar shows the new name
   the next time you insert a header.
 - This changelog, the README and the bundled data no longer name customers, their standards or people: a customer
   TP standard, a delivered project and a teammate's preset are now described in general words, and the dispense
