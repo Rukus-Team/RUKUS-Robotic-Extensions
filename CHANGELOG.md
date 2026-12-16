@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased - New icon
+
+- **New icon.** The robot arm between code brackets, in RUKUS purple and orange on a light lavender tile, so it reads
+  on dark and light backgrounds alike. It matches the new RUKUS Studio, Lite, Tools and Companion icons.
+
 ## Unreleased - Right-click menus grouped
 
 - **Shorter right-click menus, nothing removed.** The FANUC TP menu (35 entries in one list) now has **Edit
