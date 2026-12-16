@@ -2,8 +2,8 @@
 
 ## Unreleased - Offset joint-taught points (experimental, #21)
 
-- **Offset Positions can move a joint-taught point by X/Y/Z/W/P/R** when **robotCode.experimental.kinematics** is on
-  (off by default). The robot's model comes from the backup's SUMMARY.DG (or VERSION.DG) and the bundled arm file,
+- **Offset Positions can move a joint-taught point by X/Y/Z/W/P/R** (**robotCode.experimental.kinematics**, on by default;
+  turn it off to skip joint-taught points). The robot's model comes from the backup's SUMMARY.DG (or VERSION.DG) and the bundled arm file,
   else the backup's symotn.va. The point's joints go to XYZWPR in its own user frame and tool, the offset is applied,
   and the joints are worked out again in the same configuration. The preview shows how far the TCP moves and
   which model was used.
