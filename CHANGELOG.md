@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased - Right-click menus grouped
+
+- **Shorter right-click menus, nothing removed.** The FANUC TP menu (35 entries in one list) now has **Edit
+  Motion...** and **Edit Point...** at the top, **Lines And Comments**, **Motion**, **Positions** and **Refactor**
+  submenus, then **Show Program Call Graph** and **Show Program Flow**. **For This Line...** is unchanged.
+- A robot's right-click in the Cell view (about 22 entries) now starts with **Read Everything From Robot Now**,
+  **Open File From Robot...** and **Download Backup From Robot...**, then **Read From Robot**, **Logbook**, **Open In
+  RUKUS** (when RUKUS is found) and **Robot Settings** submenus, and **Remove Robot** last.
+
 ## Unreleased - Faster start
 
 - **Robot Code starts as soon as VS Code is ready.** It no longer waits for VS Code to search the whole folder for
