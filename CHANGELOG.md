@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - Shorter header
+
+- **The Extensions list and the extension's page no longer cut the name and description off.** The name is now
+  **RUKUS Robotics — FANUC & ABB** (the Preview badge already says beta) and the description is one line. The
+  details page and every feature are unchanged.
+
 ## Unreleased - New icon
 
 - **New icon.** The robot arm between code brackets, in RUKUS purple and orange on a light lavender tile, so it reads
