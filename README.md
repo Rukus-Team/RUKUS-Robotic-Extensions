@@ -1,5 +1,7 @@
 # RUKUS Robotic Extensions — FANUC & ABB for VS Code
 
+![Robot Code: FANUC and ABB for VS Code](media/banner.png)
+
 > ## BETA
 >
 > In active development and **not yet proven against a live cell**. The file-based half is
