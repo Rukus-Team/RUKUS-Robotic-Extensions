@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - Faster start
+
+- **Robot Code starts as soon as VS Code is ready.** It no longer waits for VS Code to search the whole folder for
+  `.ls` / `.kl` / `.va` files first; in a big backup folder that search could hold the start for up to 7 seconds.
+  It also starts when a robot file or a Robot Code view is opened, as before.
+- **The brand check never stalls VS Code.** Deciding FANUC or ABB reads the folders without blocking (it used to
+  block every extension while it read), reads them only when no setting decides, and stops after 3 seconds on a
+  slow network or OneDrive folder.
+- The Output channel now says how long the brand decision and the first index took, so a slow start can be traced.
+
 ## Unreleased - ABB in RUKUS clusters
 
 - **A cell's controllers have a brand.** A controller in `cell.json` can say `"brand": "abb"` and keep its Robot Web
