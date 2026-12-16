@@ -11,7 +11,8 @@
   joint past its limit, a frame is missing from the backup, or no model is found. Only the program file changes.
   The model is the nominal one; check moved points on the pendant.
 - Checked on three field robots (R-2000iB/210F and R-2000iC/210F): the TCP within 0.14 mm of the controller's.
-  A point with J6 at exactly 180.00 now keeps the controller's turn instead of being skipped.
+  A point with J6 at exactly 180.00 now keeps the controller's turn instead of being skipped, and moves either way
+  from there (R+5 and R-5), to the nearest joints.
 
 ## Unreleased - Shorter header
 
