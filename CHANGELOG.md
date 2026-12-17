@@ -11,7 +11,7 @@
 - Signal assignments say the same: "Rack 36 (DCS), slot 1 (SPI, Safe Peripheral Input), port 3". Racks 1 (Model A) and
   101-106 have names now, and rack 35 slot 2 reads always off. The words match RUKUS.
 - **Notes on common system variables:** the hover on `$IO_AUTO_CFG`, `$DMAURST`, `$PARAM_GROUP[1].$UPPERLIMS[1]` and
-  18 more starts with a short note on what to know ("This should always be disabled", "Controlled Start only").
+  18 more starts with a short note on what to know, in plain words ("Keep it off", "Changed only at Controlled Start").
 
 ## 26.129.8 - 2026-12-17 - Offset joint points, ABB in clusters, a faster start
 
