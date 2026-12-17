@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased - Offset joint-taught points (experimental, #21)
+## 26.129.8 - 2026-12-17 - Offset joint points, ABB in clusters, a faster start
+
+### Offset joint-taught points (experimental, #21)
 
 - **Offset Positions can move a joint-taught point by X/Y/Z/W/P/R** (**robotCode.experimental.kinematics**, on by default;
   turn it off to skip joint-taught points). The robot's model comes from the backup's SUMMARY.DG (or VERSION.DG) and the bundled arm file,
@@ -14,18 +16,18 @@
   A point with J6 at exactly 180.00 now keeps the controller's turn instead of being skipped, and moves either way
   from there (R+5 and R-5), to the nearest joints.
 
-## Unreleased - Shorter header
+### Shorter header
 
 - **The Extensions list and the extension's page no longer cut the name and description off.** The name is now
   **RUKUS Robotics — FANUC & ABB** (the Preview badge already says beta) and the description is one line. The
   details page and every feature are unchanged.
 
-## Unreleased - New icon
+### New icon
 
 - **New icon.** The robot arm between code brackets, in RUKUS purple and orange on a light lavender tile, so it reads
   on dark and light backgrounds alike. It matches the new RUKUS Studio, Lite, Tools and Companion icons.
 
-## Unreleased - Right-click menus grouped
+### Right-click menus grouped
 
 - **Shorter right-click menus, nothing removed.** The FANUC TP menu (35 entries in one list) now has **Edit
   Motion...** and **Edit Point...** at the top, **Lines And Comments**, **Motion**, **Positions** and **Refactor**
@@ -34,7 +36,7 @@
   **Open File From Robot...** and **Download Backup From Robot...**, then **Read From Robot**, **Logbook**, **Open In
   RUKUS** (when RUKUS is found) and **Robot Settings** submenus, and **Remove Robot** last.
 
-## Unreleased - Faster start
+### Faster start
 
 - **Robot Code starts as soon as VS Code is ready.** It no longer waits for VS Code to search the whole folder for
   `.ls` / `.kl` / `.va` files first; in a big backup folder that search could hold the start for up to 7 seconds.
@@ -44,7 +46,7 @@
   slow network or OneDrive folder.
 - The Output channel now says how long the brand decision and the first index took, so a slow start can be traced.
 
-## Unreleased - ABB in RUKUS clusters
+### ABB in RUKUS clusters
 
 - **A cell's controllers have a brand.** A controller in `cell.json` can say `"brand": "abb"` and keep its Robot Web
   Services details (`family` `irc5` or `omnicore`, `httpPort`, `https`, `rwsUser`, `mechUnit`); without a brand it is
@@ -61,7 +63,7 @@
   `<cluster>\<robot>\<batch>` named by RUKUS's templates (never `Latest`), with RUKUS's `rukus-backup.json`
   (`BackupType` `ABB`), as FANUC backups are, so RUKUS lists it. A second backup in the same minute gets `_2`. An
   incomplete download gets no manifest and says so. A controller outside RUKUS still asks for a download folder.
-## Unreleased - Transfers panel, heartbeat during FTP transfers (#77)
+### Transfers panel, heartbeat during FTP transfers (#77)
 
 - **Transfers panel (experimental).** Tick **Experimental: Transfers Panel** (`robotCode.experimental.transfersPanel`,
   off by default) for a **Transfers** view in the bottom panel. It shows the same transfer queue as the status bar item:
@@ -75,6 +77,11 @@
   real request to the controller's web server, which serves one request at a time.
 - Internal: `TransferQueue.clearRecent`; the panel's rows (`transfersTree.ts`) and the heartbeat's decisions
   (`heartbeatPlan.ts`) are VS Code-free and unit-tested.
+
+### Release
+
+- **Every release now comes with the tutorials download.** `robot-code-tutorials-<version>.zip` (the deep-dive
+  lessons) is built and attached to each GitHub release, not only when it was made by hand.
 
 ## 26.129.7 - 2026-12-15 - Back on the VS Code Marketplace
 
