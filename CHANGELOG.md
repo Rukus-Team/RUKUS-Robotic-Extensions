@@ -14,6 +14,12 @@
   (SDI, SDO, LDI, PLCIN, WSIN, SOPIN, MRK ... were missing), the operators (AND, OR, NOT, DIV, MOD) and the block
   words (IF, FOR, WHILE, SELECT, BEGIN, CONST, VAR ...). Clause words from the reference (NOPAUSE, NOABORT, EVAL,
   EVENT, SEMAPHORE ...) are now offered in completion too. A test checks every word the KAREL grammar colours has a hover.
+- **Notes checked against the KAREL reference (V9.40).** Corrected: READ and WRITE with no file named use TPDISPLAY
+  (INPUT and OUTPUT only with `%CRTDEVICE`); RSWORLD, AESWORLD and WRISTJOINT are orientation types for
+  `$ORIENT_TYPE`; CR in READ skips the rest of the line; MININT must be written by name. Added LAI, LAO, WDOUT,
+  VIS_MONITOR, the motion types (JOINT, LINEAR, CIRCULAR) and termination types (FINE ... VARDECEL), COMMAND, NODE,
+  and a `%CRTDEVICE` hover. Names the grammar colours but the reference does not describe (SDI, WSIN, PLCIN,
+  TPLINE, EMPTY ...) now say so instead of guessing. Every built-in in the reference already had its hover.
 
 ### Fixed: Tab in KAREL jumped about 10 columns after BEGIN
 
