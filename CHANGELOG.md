@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fixed: KAREL hovers and completions missing, %INCLUDE files not read
+
+- **%INCLUDE files are read for hover, completion and Go To Definition.** A routine, variable, constant or type
+  declared in an included file (looked up in the program's own folder first, then the KAREL support folders) now
+  shows its hover with "from %INCLUDE helper.kl", is offered in completion, and Go To Definition jumps into that
+  file. Go To Definition on the `%INCLUDE` line itself opens the file next to the program before searching the
+  workspace, so a same-named file in another folder no longer wins.
+- **Hovers and completions for the words that had none:** the teach pendant and CRT files (TPDISPLAY, TPERROR,
+  TPPROMPT, TPFUNC, TPSTATUS ...), the constants (TRUE, FALSE, ON, OFF, CR, MAXINT, PI ...), every port array
+  (SDI, SDO, LDI, PLCIN, WSIN, SOPIN, MRK ... were missing), the operators (AND, OR, NOT, DIV, MOD) and the block
+  words (IF, FOR, WHILE, SELECT, BEGIN, CONST, VAR ...). Clause words from the reference (NOPAUSE, NOABORT, EVAL,
+  EVENT, SEMAPHORE ...) are now offered in completion too. A test checks every word the KAREL grammar colours has a hover.
+
 ### Fixed: Tab in KAREL jumped about 10 columns after BEGIN
 
 - The KAREL snippets (Program skeleton, Routine, If, For, Select ...) and **New KAREL Program** wrote 2 spaces per
