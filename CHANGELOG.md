@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed: Tab in KAREL jumped about 10 columns after BEGIN
+
+- The KAREL snippets (Program skeleton, Routine, If, For, Select ...) and **New KAREL Program** wrote 2 spaces per
+  level, while Tab and Enter put in a real tab drawn 7 wide (ROBOGUIDE's layout). On a line that began with those
+  2 spaces, the next Tab or Enter added a tab on top and jumped out to column 7 or 14. Both now indent with the
+  editor's own unit: a real tab by default, or spaces in a file that is indented with spaces.
+
 ### FANUC I/O racks and system variable notes
 
 - **Hover a rack in IOCONFIG.DG** (`RACK: 36   SLOT: 1`): it says what the rack is (DCS) and, where the slot is a kind
