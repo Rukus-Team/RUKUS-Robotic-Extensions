@@ -11,7 +11,12 @@
 > jog a robot, press Teach, send the program back, and watch where it actually goes before
 > trusting it on a cell that matters.
 >
-> Nothing here writes to a controller. Every edit lands in the file, and undo puts it back.
+> **Some commands change a robot, or make it move.** Editing and teaching change only the file, and undo
+> puts them back. Sending a program to a robot, and ABB's **Start RAPID**, do not work like that: undo
+> does not reach the robot. FANUC uploads are off until you turn on `robotCode.live.upload`, and a real ABB
+> controller is only read (or stopped) until you turn on `robotCode.abb.allowWrites`. Each command then asks
+> first, with Cancel the default. Two do not ask each time: **Live Edit** asks once, then sends every save,
+> and **Stop RAPID** never asks.
 
 Editor and controller support for FANUC and ABB robots, from the RUKUS team: FANUC TP and KAREL, ABB RAPID, controller backups, and live FANUC and ABB controllers. Install it from the
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rukus-team.robot-code), or
@@ -123,7 +128,7 @@ Each panel is its own **Get** button, reading exactly one file over the web serv
 | **Frame History** - tool frames, user frames and payloads over a robot's backups on this PC: what moved (over 0.5 mm, 0.1° or 0.1 kg), when and how far, as a read-only document, newest first. Each backup's frames are kept in the robot folder's `rukus.timeline`, the same file RUKUS Studio writes, so a backup read once (by either) is not read again and zipped backups Studio read still count. | Controllers view: right-click a robot, Command Palette |
 | **Logbook Setup…** - what a FANUC robot's Operation Logbook records, read over the controller's web KCL (`SHOW VAR $LOGBOOK`) and shown by topic; choose Changes Only, Everything Except Every Key, Nothing or the topics you tick. One confirmation names every variable (now and after), the robot and its address, Cancel first; each `SET VAR` goes through the write gate and the audit log, the first refusal ends it, and the switches are read back. Only the logbook switches can be sent: the KCL commands are built from a fixed list. | Controllers view: right-click a robot, Command Palette |
 
-Upload (also through Send To Robots, Load Programs From Backup and Rename Program On Robot) is the only way this extension writes a program to a robot: it asks first, names what it replaces, refuses a program the controller reports as running or that RUKUS has write-locked, is logged here and in the write audit log (the extension's own, and RUKUS's when RUKUS is found), and reads the program back. Everything else only reads. ROBOGUIDE virtual controllers work on `127.0.0.1`.
+Upload (also through Send To Robots, Load Programs From Backup and Rename Program On Robot) and Live Edit are how this extension writes a program to a FANUC robot. Upload asks first, names what it replaces, refuses a program the controller reports as running or that RUKUS has write-locked, is logged here and in the write audit log (the extension's own, and RUKUS's when RUKUS is found), and reads the program back. Live Edit asks once when you start it, then sends every save. Logbook Setup changes controller settings, and the ABB actions (speed, motors, RAPID start and stop, program pointer, modules, outputs, RAPID data) change an ABB controller. Everything else only reads. ROBOGUIDE virtual controllers work on `127.0.0.1`.
 
 In any RAPID module, **ABB: Edit Point…** (right-click) opens the robtarget or jointtarget under the cursor (or the one its Move names) in one box: X Y Z and Rx Ry Rz in degrees (Euler ZYX, as the FlexPendant shows them), worked into the quaternion for you, or q1–q4 typed directly. Only what you change is written, in the file only, as one undo step.
 
