@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: the upload setting's description
+
+- `robotCode.live.upload` no longer says it covers the one command that writes to a controller. It names every FANUC
+  command it allows, and says that Live Edit asks once and then sends every save. The cell page's note says the same.
+
 ### Fixed: KAREL hovers and completions missing, %INCLUDE files not read
 
 - **%INCLUDE files are read for hover, completion and Go To Definition.** A routine, variable, constant or type
