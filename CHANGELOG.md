@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed: build.sh window closed before the result could be read
+
+- `build.sh` now always waits for Enter at the end, pass or fail, when it runs in a terminal. It used to skip the
+  wait when started from bash (Git Bash or a WSL tab), so the window closed at once. `--no-pause` skips it;
+  `build.cmd` already waits in its own window.
+
 ### Fixed: the upload setting's description
 
 - `robotCode.live.upload` no longer says it covers the one command that writes to a controller. It names every FANUC
